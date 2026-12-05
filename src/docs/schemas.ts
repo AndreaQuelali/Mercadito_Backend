@@ -89,6 +89,8 @@ export const componentSchemas: Record<string, JsonSchema> = {
       description: { type: "string" },
       image: { type: "string", format: "uri" },
       sellerId: { type: "string", format: "uuid" },
+      ratingAverage: nullable({ type: "number", minimum: 1, maximum: 5, description: "Average of the reviews with one decimal; null without reviews. Computed, never stored" }),
+      ratingCount: { type: "integer", description: "Number of reviews" },
       createdAt: dateTime,
       updatedAt: dateTime,
     },
@@ -261,6 +263,47 @@ export const componentSchemas: Record<string, JsonSchema> = {
       comment: nullable({ type: "string" }),
       createdAt: dateTime,
       updatedAt: dateTime,
+    },
+  },
+  UploadedImage: {
+    type: "object",
+    properties: {
+      id: { type: "string", format: "uuid" },
+      url: { type: "string", format: "uri", description: "Full image, WebP, at most 1600 px" },
+      thumbUrl: { type: "string", format: "uri", description: "Thumbnail, WebP, at most 400 px" },
+    },
+  },
+  PublicReview: {
+    type: "object",
+    properties: {
+      id: { type: "integer" },
+      rating: { type: "integer", minimum: 1, maximum: 5 },
+      comment: nullable({ type: "string" }),
+      createdAt: dateTime,
+      updatedAt: dateTime,
+      user: {
+        type: "object",
+        description: "First name and the initial of the last name only",
+        properties: { firstName: { type: "string" }, lastName: { type: "string", example: "Q." } },
+      },
+    },
+  },
+  ReviewPage: {
+    type: "object",
+    properties: {
+      items: { type: "array", items: ref("PublicReview") },
+      page: { type: "integer" },
+      limit: { type: "integer" },
+      total: { type: "integer", description: "Reviews of the product" },
+      count: { type: "integer", description: "Same as total" },
+      average: nullable({ type: "number", description: "Average rating with one decimal; null without reviews" }),
+    },
+  },
+  ReviewStatus: {
+    type: "object",
+    properties: {
+      canReview: { type: "boolean", description: "True when the user has the product in a delivered order and has not reviewed it" },
+      review: nullable(ref("PublicReview")),
     },
   },
   NotificationSettings: {

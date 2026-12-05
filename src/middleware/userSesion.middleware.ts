@@ -9,6 +9,21 @@ declare global {
     }
   }
 }
+/**
+ * Like validateSesionUser but never refuses: a valid Bearer token fills req.user,
+ * anything else continues as a visitor (req.user stays undefined).
+ */
+export const optionalSesionUser = (req: Request, _res: Response, next: NextFunction) => {
+  const [type, token] = (req.headers.authorization ?? "").split(" ");
+  if (type !== "Bearer" || !token) return next();
+  try {
+    req.user = jwt.verify(token, ENV.JWT_SECRET);
+  } catch {
+    // an expired or malformed token is treated as no session
+  }
+  next();
+};
+
 export const validateSesionUser = async (
   req: Request,
   res: Response,

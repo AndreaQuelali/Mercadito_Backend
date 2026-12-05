@@ -58,6 +58,7 @@ model User {
   reviews       Review[]
   seller        Seller?
   notifications Notification[]
+  uploads       Upload[]
 }
 
 model Notification {
@@ -256,4 +257,22 @@ model Review {
   product Product @relation(fields: [productId], references: [id])
 
   @@unique([userId, productId])
+}
+
+/// A file the user uploaded (SPEC 14). attachedAt stays null until a product, store or QR uses it;
+/// the ones never used are deleted after UPLOAD_ORPHAN_TTL_HOURS.
+model Upload {
+  id         String    @id @default(uuid())
+  userId     String
+  key        String    @unique
+  url        String    @unique
+  thumbUrl   String
+  bytes      Int
+  attachedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([attachedAt, createdAt])
+  @@index([userId])
 }

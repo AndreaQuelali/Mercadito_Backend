@@ -15,6 +15,8 @@ import { SearchQuerySchema } from "../modules/search/schemas/searchQuery.schema"
 import { CreateProductSchema } from "../modules/products/schemas/createProduct.schema";
 import { UpdateProductSchema } from "../modules/products/schemas/updateProduct.schema";
 import { CreateReviewSchema } from "../modules/reviews/schemas/createReview.schema";
+import { UpdateReviewSchema } from "../modules/reviews/schemas/updateReview.schema";
+import { ListReviewsQuerySchema } from "../modules/reviews/schemas/reviewQuery.schema";
 import {
   CreateSellerSchema,
   UpdateSellerSchema,
@@ -48,6 +50,8 @@ export interface Endpoint {
   query?: z.ZodType;
   body?: z.ZodType;
   bodyExample?: unknown;
+  /** A file upload instead of a JSON body: multipart/form-data with this schema */
+  multipart?: JsonSchema;
   response?: {
     status?: number;
     description?: string;
@@ -73,6 +77,7 @@ export const tags = [
   { name: "Cart", description: "Shopping cart and checkout" },
   { name: "Orders", description: "Orders of the buyer and of the seller" },
   { name: "Reviews", description: "Reviews, only after the order was delivered" },
+  { name: "Uploads", description: "Image uploads for products, stores and QR codes" },
   { name: "Users", description: "Profiles and user administration" },
   { name: "Notifications", description: "History of the real-time events (see the Socket.IO section of the README)" },
 ];
@@ -216,12 +221,12 @@ export const endpoints: Endpoint[] = [
     errors: [400],
   },
   {
-    method: "get", path: "/product/search", tag: "Products", summary: "Search products (semantic + text)", access: "user",
+    method: "get", path: "/product/search", tag: "Products", summary: "Search products (semantic + text)", access: "public",
     description:
       "Hybrid search: a vector ranking (Voyage embeddings in pgvector, only candidates above a minimum similarity) and a " +
       "Spanish full-text ranking, merged with Reciprocal Rank Fusion. When embeddings are unavailable it answers with " +
       "text results only and `mode: \"text\"`. Products without stock are excluded unless `includeOutOfStock=true`. " +
-      "Limited per user and minute: the 429 response carries a `Retry-After` header.",
+      "Open to visitors. Limited per user and minute with a session, and per IP and minute (stricter) without one: the 429 response carries a `Retry-After` header.",
     query: SearchQuerySchema,
     response: { description: "Ranked products", data: ref("SearchResults") },
     errors: [400, 429],
@@ -371,8 +376,35 @@ export const endpoints: Endpoint[] = [
   // Reviews
   {
     method: "get", path: "/review/product/:productId", tag: "Reviews", summary: "List the reviews of a product", access: "public",
-    response: { description: "Reviews, newest first", data: list("Review") },
+    description: "Paginated, newest first, with the average and the number of reviews. Reviewers appear as first name plus the initial of the last name.",
+    query: ListReviewsQuerySchema,
+    response: { description: "A page of reviews", data: ref("ReviewPage") },
     errors: [400],
+  },
+  {
+    method: "get", path: "/review/product/:productId/mine", tag: "Reviews", summary: "Can I review this product, and what did I write", access: "user",
+    response: { description: "Whether the form applies and my review, if any", data: ref("ReviewStatus") },
+    errors: [400],
+  },
+  {
+    method: "get", path: "/review/pending", tag: "Reviews", summary: "Delivered products I have not reviewed yet", access: "user",
+    response: { description: "Product ids", data: { type: "array", items: { type: "integer" } } },
+  },
+  {
+    method: "patch", path: "/review/:id", tag: "Reviews", summary: "Edit my review", access: "user",
+    description: "Only the author. At least one of rating or comment.",
+    params: { id: "integer" },
+    body: UpdateReviewSchema,
+    bodyExample: { rating: 4, comment: "Mejoró con los días" },
+    response: { description: "The updated review", data: ref("PublicReview") },
+    errors: [400, 403, 404],
+  },
+  {
+    method: "delete", path: "/review/:id", tag: "Reviews", summary: "Delete my review", access: "user",
+    description: "Only the author. The product average is recalculated because it is never stored.",
+    params: { id: "integer" },
+    response: { description: "Review deleted" },
+    errors: [400, 403, 404],
   },
   {
     method: "post", path: "/review", tag: "Reviews", summary: "Review a product", access: "user",
@@ -380,6 +412,23 @@ export const endpoints: Endpoint[] = [
     body: CreateReviewSchema,
     bodyExample: { productId: 1, rating: 5, comment: "Excelente" },
     response: { status: 201, description: "Review created", data: ref("Review") },
+  },
+
+  // Uploads
+  {
+    method: "post", path: "/upload/image", tag: "Uploads", summary: "Upload an image", access: "user",
+    description:
+      "Multipart field `file`: JPG, PNG or WebP up to 5 MB. The real type is checked from the bytes, the orientation is fixed, " +
+      "location and device metadata are removed and the image is re-encoded to WebP (up to 1600 px, plus a 400 px thumbnail). " +
+      "Use the returned `url` as the product image, store avatar or payment QR. An upload that nothing uses is deleted after 24 hours. " +
+      "Limited per user and minute: the 429 response carries a `Retry-After` header.",
+    multipart: {
+      type: "object",
+      required: ["file"],
+      properties: { file: { type: "string", format: "binary", description: "The image" } },
+    },
+    response: { status: 201, description: "Image stored", data: ref("UploadedImage") },
+    errors: [400, 413, 429],
   },
 
   // Users

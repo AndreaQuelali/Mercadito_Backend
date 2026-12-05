@@ -673,7 +673,10 @@
                 }
               ]
             },
-            "description": "Hybrid search: a vector ranking (Voyage embeddings in pgvector, only candidates above a minimum similarity) and a Spanish full-text ranking, merged with Reciprocal Rank Fusion. When embeddings are unavailable it answers with text results only and `mode: \"text\"`. Products without stock are excluded unless `includeOutOfStock=true`. Limited per user and minute: the 429 response carries a `Retry-After` header."
+            "description": "Hybrid search: a vector ranking (Voyage embeddings in pgvector, only candidates above a minimum similarity) and a Spanish full-text ranking, merged with Reciprocal Rank Fusion. When embeddings are unavailable it answers with text results only and `mode: \"text\"`. Products without stock are excluded unless `includeOutOfStock=true`. Open to visitors. Limited per user and minute with a session, and per IP and minute (stricter) without one: the 429 response carries a `Retry-After` header.",
+            "auth": {
+              "type": "noauth"
+            }
           }
         },
         {
@@ -1174,7 +1177,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{API_URL}}/review/product/:productId",
+              "raw": "{{API_URL}}/review/product/:productId?page=&limit=",
               "host": [
                 "{{API_URL}}"
               ],
@@ -1183,6 +1186,18 @@
                 "product",
                 ":productId"
               ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "",
+                  "disabled": true
+                }
+              ],
               "variable": [
                 {
                   "key": "productId",
@@ -1190,9 +1205,114 @@
                 }
               ]
             },
+            "description": "Paginated, newest first, with the average and the number of reviews. Reviewers appear as first name plus the initial of the last name.",
             "auth": {
               "type": "noauth"
             }
+          }
+        },
+        {
+          "name": "Can I review this product, and what did I write",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{API_URL}}/review/product/:productId/mine",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "review",
+                "product",
+                ":productId",
+                "mine"
+              ],
+              "variable": [
+                {
+                  "key": "productId",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delivered products I have not reviewed yet",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{API_URL}}/review/pending",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "review",
+                "pending"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Edit my review",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rating\": 4,\n  \"comment\": \"Mejoró con los días\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{API_URL}}/review/:id",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "review",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Only the author. At least one of rating or comment."
+          }
+        },
+        {
+          "name": "Delete my review",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{API_URL}}/review/:id",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "review",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Only the author. The product average is recalculated because it is never stored."
           }
         },
         {
@@ -1224,6 +1344,29 @@
               ]
             },
             "description": "Only after an order with that product reached `delivered`. One review per user and product."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Uploads",
+      "item": [
+        {
+          "name": "Upload an image",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{API_URL}}/upload/image",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "upload",
+                "image"
+              ]
+            },
+            "description": "Multipart field `file`: JPG, PNG or WebP up to 5 MB. The real type is checked from the bytes, the orientation is fixed, location and device metadata are removed and the image is re-encoded to WebP (up to 1600 px, plus a 400 px thumbnail). Use the returned `url` as the product image, store avatar or payment QR. An upload that nothing uses is deleted after 24 hours. Limited per user and minute: the 429 response carries a `Retry-After` header."
           }
         }
       ]

@@ -226,6 +226,8 @@ Todas las variables disponibles están en `.env.example`. A continuación se des
 | `EMBEDDINGS_PROVIDER` | `voyage` | `fake` es determinista, solo para tests y el arranque falla si `NODE_ENV` no es `test` |
 | `SEARCH_MIN_SIMILARITY` | `0.47` | Similitud coseno mínima para que un candidato vectorial entre al ranking |
 | `SEARCH_RATE_LIMIT_PER_MIN` | `30` | Búsquedas por usuario y minuto (`429` con `Retry-After` al superarlo) |
+| `SEARCH_RATE_LIMIT_PER_MIN_IP` | `10` | Búsquedas por IP y minuto para visitantes sin sesión |
+| `TRUST_PROXY` | *(vacío)* | Saltos de proxy de confianza (`1` detrás de Nginx) para que el límite por IP use la IP del visitante |
 
 - Postgres usa la imagen `pgvector/pgvector:pg17`; la migración `add_product_embeddings` crea la extensión `vector`. Haz un respaldo de `./database` antes del primer arranque con la imagen nueva.
 - Crear o editar un producto encola su indexado en la cola BullMQ `embeddings` (un trabajo por producto, 5 intentos con backoff exponencial); guardar nunca espera a Voyage. Un producto nuevo aparece al instante por texto y por vectores unos segundos después.
@@ -256,6 +258,21 @@ Todas las variables disponibles están en `.env.example`. A continuación se des
 - Los mensajes, el carrito y los pedidos del usuario se envían a OpenAI.
 
 **Evaluación:** `npm run eval:assistant` corre los casos de `src/eval/assistant/cases.json` contra el modelo real con un catálogo y un carrito en memoria (no toca la base de datos), imprime una tabla, un resumen en JSON con el costo en tokens y guarda el detalle en `src/eval/assistant/results.json`. Pasa con ≥ 90 % de los casos y el 100 % de los de seguridad.
+
+### Subida de imágenes
+
+| Variable | Default | Descripción |
+|---|---|---|
+| `STORAGE_DRIVER` | `local` | `local` guarda en disco (desarrollo y tests, se sirve en `/uploads`); `s3` usa cualquier servicio compatible con S3 (Cloudflare R2, MinIO, AWS S3) |
+| `LOCAL_UPLOADS_DIR` | `uploads` | Carpeta del almacén local (ignorada por git) |
+| `PUBLIC_UPLOADS_URL` | `http://localhost:<PORT>/uploads` | URL pública base de los archivos, sin barra final. En producción, la del bucket o su CDN |
+| `S3_ENDPOINT` | *(vacío)* | Endpoint del servicio S3 (vacío = AWS) |
+| `S3_REGION` | `auto` | Región |
+| `S3_BUCKET` | *(vacío)* | Bucket |
+| `S3_ACCESS_KEY` / `S3_SECRET_KEY` | *(vacío)* | Credenciales del bucket |
+| `UPLOAD_MAX_BYTES` | `5242880` | Tamaño máximo de una subida (5 MB) |
+| `UPLOAD_RATE_LIMIT_PER_MIN` | `10` | Subidas por usuario y minuto |
+| `UPLOAD_ORPHAN_TTL_HOURS` | `24` | Horas tras las que se borra una subida que nada usa |
 
 ### Email SMTP (desarrollo con Mailpit)
 
@@ -336,8 +353,8 @@ Las tablas siguientes son un resumen; la referencia completa (esquemas de reques
 
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
-| `GET` | `/product` | Público | Listar productos (filtros: `name`, `category`, `minPrice`, `maxPrice`, `startAt`, `endAt`) |
-| `GET` | `/product/search` | Usuario | Búsqueda híbrida (vectorial + texto en español): `q` (1-200), `limit` (1-25, default 10), `category`, `includeOutOfStock`. Responde `{ mode: "hybrid" | "text", items }`; `text` significa que Voyage no está disponible |
+| `GET` | `/product` | Público | Listar productos (filtros: `name`, `category`, `minPrice`, `maxPrice`, `startAt`, `endAt`). Cada producto trae `ratingAverage` (1 decimal, `null` sin reseñas) y `ratingCount`, calculados con una sola consulta agregada |
+| `GET` | `/product/search` | Público | Búsqueda híbrida (vectorial + texto en español): `q` (1-200), `limit` (1-25, default 10), `category`, `includeOutOfStock`. Responde `{ mode: "hybrid" | "text", items }`; `text` significa que Voyage no está disponible. Con sesión se limita por usuario; sin sesión, por IP (más estricto) |
 | `GET` | `/product/:id` | Público | Obtener un producto por ID |
 | `GET` | `/product/mine` | Seller activo | Listar los productos propios |
 | `POST` | `/product` | Seller activo | Crear producto |
@@ -404,10 +421,25 @@ Estados válidos: `pending` → `paid` → `confirmed` → `shipped` → `delive
 
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
-| `POST` | `/review` | Cualquiera | Crear reseña (requiere orden con status `delivered`) |
-| `GET` | `/review/product/:productId` | Público | Listar reseñas de un producto |
+| `POST` | `/review` | Usuario | Crear reseña (requiere orden con status `delivered`; una por usuario y producto) |
+| `GET` | `/review/product/:productId` | Público | Reseñas paginadas (`page`, `limit` ≤ 50, default 10), la más reciente primero, con `average` y `count`. Cada autor aparece con su nombre y la inicial del apellido |
+| `GET` | `/review/product/:productId/mine` | Usuario | `{ canReview, review }`: si puede calificar (pedido entregado, sin reseña) y su reseña, si existe |
+| `GET` | `/review/pending` | Usuario | Ids de productos entregados que aún no calificó |
+| `PATCH` | `/review/:id` | Autor | Editar `rating` y/o `comment` (`403` si es de otra persona) |
+| `DELETE` | `/review/:id` | Autor | Borrar la reseña propia (el promedio se recalcula solo: nunca se guarda) |
 
-Body de creación: `{ "productId": 5, "rating": 4, "comment": "Excelente" }` (rating: 1–5)
+Body de creación: `{ "productId": 5, "rating": 4, "comment": "Excelente" }` (rating: 1–5, comentario de hasta 500 caracteres)
+
+### Imágenes
+
+| Método | Ruta | Auth | Descripción |
+|---|---|---|---|
+| `POST` | `/upload/image` | Usuario | Sube una imagen (`multipart/form-data`, campo `file`): JPG, PNG o WebP de hasta 5 MB. Responde `201 { id, url, thumbUrl }` |
+
+- El tipo se valida por el **contenido** del archivo (un `.exe` renombrado a `.jpg` responde `400`; más de 5 MB, `413`; demasiadas subidas, `429` con `Retry-After`).
+- Se corrige la orientación, se **quitan los metadatos** (ubicación, dispositivo) y se reconvierte a WebP: 1600 px de lado como máximo y una miniatura de 400 px.
+- Use la `url` devuelta como `image` de un producto, `avatarUrl` del puesto o `paymentQrUrl`. Una URL de **otra** persona se rechaza con `400`; las URL externas antiguas siguen funcionando.
+- Una subida que nada usa se borra a las 24 horas (limpieza cada hora).
 
 ---
 

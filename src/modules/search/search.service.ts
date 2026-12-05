@@ -4,6 +4,7 @@ import { ENV } from "../../config/env.config";
 import { embedQuery, embeddingsAvailable, toVectorLiteral } from "../../tools/embeddings.tool";
 import { fuseRankings } from "./fuseRankings";
 import { SearchQuery } from "./schemas/searchQuery.schema";
+import { withRatings } from "../reviews/ratings";
 
 export type SearchMode = "hybrid" | "text";
 
@@ -78,8 +79,9 @@ export async function searchProductsService(query: SearchQuery): Promise<SearchR
 
   const products = await prisma.product.findMany({ where: { id: { in: fused.map((f) => f.id) } } });
   const byId = new Map(products.map((p) => [p.id, p]));
+  const rated = new Map((await withRatings(products)).map((p) => [p.id, p]));
   const items = fused
     .filter((f) => byId.has(f.id))
-    .map((f) => ({ ...byId.get(f.id)!, score: f.score }));
+    .map((f) => ({ ...rated.get(f.id)!, score: f.score }));
   return { mode, items };
 }

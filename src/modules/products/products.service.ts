@@ -5,6 +5,7 @@ import { IProduct } from "./interfaces/product.interface";
 import prisma from "../../config/prisma";
 import { IProductFilter } from "./dtos/productFilter.dto";
 import { enqueueProductEmbedding } from "../../tools/embeddingQueue.tool";
+import { withRatings } from "../reviews/ratings";
 
 export const createProductService = async (
   payload: ICreateProduct
@@ -39,7 +40,8 @@ export const getProductByIdService = async (
     if (!product) {
       return { message: "Product not found", ok: false, data: null };
     }
-    return { message: "Product fetched", ok: true, data: product };
+    const [withRating] = await withRatings([product]);
+    return { message: "Product fetched", ok: true, data: withRating as unknown as IProduct };
   } catch (error) {
     return { message: "Error fetching product", ok: false, data: null };
   }
@@ -93,11 +95,14 @@ export const readProductService = async (
       orderBy: { createdAt: "desc" },
     });
 
+    // One aggregated query for every rating, not one per product
+    const rated = await withRatings(result);
+
     // Return empty array instead of error when no products match
     return {
       message: result.length === 0 ? "No products found" : "Products",
       ok: true,
-      data: result as unknown as IProduct[],
+      data: rated as unknown as IProduct[],
     };
   } catch (error) {
     return {
