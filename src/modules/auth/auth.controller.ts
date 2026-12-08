@@ -66,10 +66,8 @@ export const login = async (req: Request, res: Response) => {
 
     const result = await loginService(data);
 
-    res.status(result.ok ? 200 : 401).send({
-      ...result,
-      status: result.ok ? 200 : 401,
-    });
+    const status = result.ok ? 200 : result.status ?? 401;
+    res.status(status).send({ ...result, status });
   } catch (error) {
     res
       .status(500)

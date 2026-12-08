@@ -38,6 +38,11 @@ enum SellerStatus {
   suspended
 }
 
+enum AccountStatus {
+  active
+  suspended
+}
+
 model User {
   id               String   @id @default(uuid())
   firstName        String
@@ -61,6 +66,10 @@ model User {
   // Terms and privacy accepted at registration (SPEC 21); null = must accept at the next login
   acceptedTermsAt      DateTime?
   acceptedTermsVersion String?
+
+  // Moderation (SPEC 20): a suspended account cannot sign in
+  status          AccountStatus @default(active)
+  suspendedReason String?
 
   // Relations
   carts   Cart[]
@@ -126,6 +135,10 @@ model Product {
   reviews    Review[]
   seller     Seller    @relation(fields: [sellerId], references: [id])
   embedding  ProductEmbedding?
+
+  // Moderation (SPEC 20): hidden products leave the catalog, search and assistant but are kept
+  hidden       Boolean @default(false)
+  hiddenReason String?
 }
 
 /// One vector per product. Written and read only with raw SQL (Prisma cannot map `vector`).
@@ -285,4 +298,17 @@ model Upload {
 
   @@index([attachedAt, createdAt])
   @@index([userId])
+}
+
+/// Every action an admin takes, with who, on what and why (SPEC 20)
+model AdminAction {
+  id         Int      @id @default(autoincrement())
+  adminId    String
+  action     String // user:suspend | user:reactivate | product:hide | product:show | review:delete
+  targetType String
+  targetId   String
+  reason     String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
 }

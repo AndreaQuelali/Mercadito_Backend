@@ -31,7 +31,7 @@ productRouter.get(
 );
 
 // Public — get a single product by id
-productRouter.get("/:id", getProductById);
+productRouter.get("/:id", optionalSesionUser, getProductById);
 
 // Seller — create product
 productRouter.post(

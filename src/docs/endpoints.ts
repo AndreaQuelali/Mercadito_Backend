@@ -26,6 +26,14 @@ import { SalesQuerySchema } from "../modules/sellers/schemas/sales.schema";
 import { NotificationSettingsSchema } from "../modules/sellers/schemas/notificationSettings.schema";
 import { ContactSchema } from "../modules/contact/contact.schema";
 import {
+  AuditQuerySchema,
+  DeleteReviewSchema,
+  ListProductsQuerySchema,
+  ListUsersQuerySchema,
+  ProductVisibilitySchema,
+  UserStatusSchema,
+} from "../modules/admin/admin.schemas";
+import {
   AcceptTermsSchema,
   ChangeEmailSchema,
   ChangePasswordSchema,
@@ -88,6 +96,7 @@ export const tags = [
   { name: "Reviews", description: "Reviews, only after the order was delivered" },
   { name: "Uploads", description: "Image uploads for products, stores and QR codes" },
   { name: "Contact", description: "Contact form of the help page" },
+  { name: "Admin", description: "Moderation: users, products, reviews and the audit log. Admin only; every action is logged" },
   { name: "Users", description: "Profiles and user administration" },
   { name: "Notifications", description: "History of the real-time events (see the Socket.IO section of the README)" },
 ];
@@ -594,5 +603,60 @@ export const endpoints: Endpoint[] = [
     description: "Idempotent. A notification of another user answers 404.",
     response: { description: "The notification", data: ref("Notification") },
     errors: [400, 404],
+  },
+
+  // Admin (SPEC 20)
+  {
+    method: "get", path: "/admin/users", tag: "Admin", summary: "List users", access: "admin",
+    query: ListUsersQuerySchema,
+    response: { description: "A page of users, newest first", data: ref("AdminUserPage") },
+    errors: [400],
+  },
+  {
+    method: "get", path: "/admin/users/:id", tag: "Admin", summary: "User detail", access: "admin",
+    params: { id: "uuid" },
+    response: { description: "The user with their seller profile and counts", data: ref("AdminUser") },
+    errors: [404],
+  },
+  {
+    method: "patch", path: "/admin/users/:id/status", tag: "Admin", summary: "Suspend or reactivate an account", access: "admin",
+    description:
+      "A suspended account cannot sign in or refresh its token, and its open session stops working at once. " +
+      "An admin cannot suspend themselves or the last active admin (409). The reason is required and logged.",
+    params: { id: "uuid" },
+    body: UserStatusSchema,
+    bodyExample: { status: "suspended", reason: "Publicó estafas repetidas" },
+    response: { description: "The updated user", data: ref("AdminUser") },
+    errors: [400, 404, 409],
+  },
+  {
+    method: "get", path: "/admin/products", tag: "Admin", summary: "List all products, hidden or not", access: "admin",
+    query: ListProductsQuerySchema,
+    response: { description: "A page of products, newest first", data: ref("AdminProductPage") },
+    errors: [400],
+  },
+  {
+    method: "patch", path: "/admin/products/:id/visibility", tag: "Admin", summary: "Hide or show a product", access: "admin",
+    description:
+      "A hidden product leaves the catalog, the search, the public detail and the assistant, but it is kept. " +
+      "The seller still sees it with the reason and gets a notification.",
+    body: ProductVisibilitySchema,
+    bodyExample: { hidden: true, reason: "Imagen inapropiada" },
+    response: { description: "The updated product", data: ref("AdminProduct") },
+    errors: [400, 404, 409],
+  },
+  {
+    method: "delete", path: "/admin/reviews/:id", tag: "Admin", summary: "Delete a review", access: "admin",
+    description: "The product rating is computed from its reviews, so the average updates by itself.",
+    body: DeleteReviewSchema,
+    bodyExample: { reason: "Lenguaje abusivo" },
+    response: { description: "The deleted review", data: { type: "object", properties: { id: { type: "integer" }, productId: { type: "integer" } } } },
+    errors: [400, 404],
+  },
+  {
+    method: "get", path: "/admin/audit", tag: "Admin", summary: "Audit log of admin actions", access: "admin",
+    query: AuditQuerySchema,
+    response: { description: "A page of actions, newest first", data: ref("AdminAuditPage") },
+    errors: [400],
   },
 ];

@@ -8,6 +8,8 @@ export type NotificationType =
   | "order:new"
   | "stock:low"
   | "review:new"
+  | "product:hidden"
+  | "product:shown"
   | "payment:proof"
   | "payment:confirmed"
   | "payment:rejected";

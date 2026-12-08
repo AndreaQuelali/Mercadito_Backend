@@ -447,6 +447,22 @@ Body de creación: `{ "productId": 5, "rating": 4, "comment": "Excelente" }` (ra
 |---|---|---|---|
 | `POST` | `/contact` | Público | `{ name, email, subject, message }`: envía el mensaje al equipo por correo (texto plano, no se guarda) y responde `204`. Límite por IP y hora (`429` con `Retry-After`) |
 
+### Administración y moderación
+
+Todas exigen rol `admin` (`403` para cualquier otro usuario). El rol se lee de la base de datos, no del token. Cada acción queda en el registro con quién, cuándo, sobre qué y el motivo, en la misma transacción.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `GET` | `/admin/users` | Usuarios paginados (20 por página). Query: `q` (nombre o correo), `role`, `status`, `page` |
+| `GET` | `/admin/users/:id` | Detalle: datos, puesto si es vendedor, cantidad de pedidos y de reseñas |
+| `PATCH` | `/admin/users/:id/status` | `{ status: "active" | "suspended", reason }`. Una cuenta suspendida no puede iniciar sesión (`403`) ni renovar el token, y su sesión abierta se cierra. Un admin no puede suspenderse ni suspender al último admin activo (`409`) |
+| `GET` | `/admin/products` | Todos los productos, ocultos o no. Query: `q`, `sellerId`, `category`, `hidden`, `page` |
+| `PATCH` | `/admin/products/:id/visibility` | `{ hidden, reason }`. Un producto oculto sale del catálogo, la búsqueda, el detalle público, el carrito y el asistente, pero no se borra. Su dueño lo sigue viendo con el motivo y recibe un aviso (`product:hidden` / `product:shown`) |
+| `DELETE` | `/admin/reviews/:id` | `{ reason }`. Elimina la reseña; el promedio se recalcula solo porque se calcula al leer |
+| `GET` | `/admin/audit` | Registro de acciones, de la más reciente a la más antigua, paginado |
+
+> **Suspensión inmediata:** al suspender se marca la cuenta en Redis (`suspended:<id>`) y el middleware de sesión rechaza sus access tokens al instante; si Redis no responde, deja pasar la petición. No hay forma de crear un admin por la API: se asigna el rol `admin` en la base de datos.
+
 ### Imágenes
 
 | Método | Ruta | Auth | Descripción |
