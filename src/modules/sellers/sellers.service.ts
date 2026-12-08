@@ -5,7 +5,10 @@ import {
   IUpdateSellerDto,
   IUpdateSellerStatusDto,
 } from "./dtos/seller.dto";
-import { SellerStatus, UserRole } from "@prisma/client";
+import { OrderStatus, SellerStatus, UserRole } from "@prisma/client";
+import { ENV } from "../../config/env.config";
+import { normalizePrefs } from "./notificationPrefs";
+import { NotificationSettingsInput } from "./schemas/notificationSettings.schema";
 
 export const createSellerService = async (
   userId: string,
@@ -73,6 +76,23 @@ export const updateMySellerService = async (
       data.avatarUrl = payload.avatarUrl === "" ? null : payload.avatarUrl;
     }
     if (payload.location !== undefined) data.location = payload.location;
+    if (payload.acceptsCash !== undefined) data.acceptsCash = payload.acceptsCash;
+    if (payload.acceptsQr !== undefined) data.acceptsQr = payload.acceptsQr;
+    if (payload.paymentQrUrl !== undefined) {
+      data.paymentQrUrl = payload.paymentQrUrl === "" ? null : payload.paymentQrUrl;
+    }
+    if (payload.paymentInstructions !== undefined) {
+      data.paymentInstructions = payload.paymentInstructions || null;
+    }
+
+    // The result must still be a usable setup: some method, and QR needs something to pay to
+    const next = { ...existing, ...data } as typeof existing;
+    if (!next.acceptsCash && !next.acceptsQr) {
+      return { ok: false, message: "Accept at least one payment method" };
+    }
+    if (next.acceptsQr && !next.paymentQrUrl && !next.paymentInstructions) {
+      return { ok: false, message: "To accept QR or transfer, add a QR image or payment instructions" };
+    }
 
     const updated = await prisma.seller.update({
       where: { userId },
@@ -146,5 +166,147 @@ export const updateSellerStatusService = async (
       return { ok: false, message: "Seller not found" };
     }
     return { ok: false, message: "Error updating seller status" };
+  }
+};
+
+/** Orders in these statuses count as sales; pending and cancelled orders do not. */
+const SALE_STATUSES: OrderStatus[] = [
+  OrderStatus.paid,
+  OrderStatus.confirmed,
+  OrderStatus.shipped,
+  OrderStatus.delivered,
+];
+const TOP_PRODUCTS_LIMIT = 5;
+
+const toCents = (price: unknown) => Math.round(Number(String(price)) * 100);
+const fromCents = (cents: number) => (cents / 100).toFixed(2);
+
+export const getSellerSalesService = async (
+  sellerId: string,
+  range: { from?: Date; to?: Date }
+): Promise<IServiceResponse<any>> => {
+  try {
+    const createdAt: { gte?: Date; lte?: Date } = {};
+    if (range.from) createdAt.gte = range.from;
+    if (range.to) createdAt.lte = range.to;
+
+    const lines = await prisma.orderItem.findMany({
+      where: {
+        product: { sellerId },
+        ...(range.from || range.to ? { order: { createdAt } } : {}),
+      },
+      select: {
+        productId: true,
+        quantity: true,
+        price: true,
+        product: { select: { name: true, image: true } },
+        order: { select: { id: true, status: true } },
+      },
+    });
+
+    const ordersByStatus = Object.fromEntries(
+      Object.values(OrderStatus).map((s) => [s, new Set<number>()])
+    ) as Record<OrderStatus, Set<number>>;
+    const products = new Map<number, { name: string; image: string; units: number; cents: number }>();
+    let totalCents = 0;
+    let unitsSold = 0;
+
+    for (const l of lines) {
+      ordersByStatus[l.order.status].add(l.order.id);
+      if (!SALE_STATUSES.includes(l.order.status)) continue;
+
+      const cents = toCents(l.price) * l.quantity;
+      totalCents += cents;
+      unitsSold += l.quantity;
+
+      const p = products.get(l.productId) ?? { name: l.product.name, image: l.product.image, units: 0, cents: 0 };
+      p.units += l.quantity;
+      p.cents += cents;
+      products.set(l.productId, p);
+    }
+
+    const ordersCount = new Set(
+      SALE_STATUSES.flatMap((s) => [...ordersByStatus[s]])
+    ).size;
+
+    const topProducts = [...products.entries()]
+      .map(([productId, p]) => ({ productId, name: p.name, image: p.image, units: p.units, cents: p.cents }))
+      .sort((a, b) => b.units - a.units || b.cents - a.cents || a.productId - b.productId)
+      .slice(0, TOP_PRODUCTS_LIMIT)
+      .map(({ cents, ...p }) => ({ ...p, revenue: fromCents(cents) }));
+
+    return {
+      ok: true,
+      message: "Sales summary",
+      data: {
+        range: {
+          from: range.from ? range.from.toISOString() : null,
+          to: range.to ? range.to.toISOString() : null,
+        },
+        total: fromCents(totalCents),
+        ordersCount,
+        unitsSold,
+        ordersByStatus: Object.fromEntries(
+          Object.entries(ordersByStatus).map(([s, ids]) => [s, ids.size])
+        ),
+        topProducts,
+      },
+    };
+  } catch (error) {
+    return { ok: false, message: "Error fetching sales" };
+  }
+};
+
+const notificationSettingsOf = (notificationPrefs: unknown) => ({
+  preferences: normalizePrefs(notificationPrefs),
+  // Set by the server (LOW_STOCK_THRESHOLD); sellers only see it
+  lowStockThreshold: ENV.LOW_STOCK_THRESHOLD,
+});
+
+export const getNotificationSettingsService = async (
+  sellerId: string
+): Promise<IServiceResponse<any>> => {
+  try {
+    const seller = await prisma.seller.findUnique({
+      where: { id: sellerId },
+      select: { id: true, notificationPrefs: true },
+    });
+    if (!seller) return { ok: false, message: "Seller not found" };
+
+    return {
+      ok: true,
+      message: "Notification settings",
+      data: notificationSettingsOf(seller.notificationPrefs),
+    };
+  } catch (error) {
+    return { ok: false, message: "Error fetching notification settings" };
+  }
+};
+
+export const updateNotificationSettingsService = async (
+  sellerId: string,
+  patch: NotificationSettingsInput
+): Promise<IServiceResponse<any>> => {
+  try {
+    const seller = await prisma.seller.findUnique({
+      where: { id: sellerId },
+      select: { id: true, notificationPrefs: true },
+    });
+    if (!seller) return { ok: false, message: "Seller not found" };
+
+    const merged = { ...normalizePrefs(seller.notificationPrefs), ...patch };
+    const updated = await prisma.seller.update({
+      where: { id: sellerId },
+      data: { notificationPrefs: merged },
+      select: { id: true, notificationPrefs: true },
+    });
+
+    return {
+      ok: true,
+      message: "Notification settings updated",
+      data: notificationSettingsOf(updated.notificationPrefs),
+    };
+  } catch (error) {
+    return { ok: false, message: "Error updating notification settings" };
   }
 };
