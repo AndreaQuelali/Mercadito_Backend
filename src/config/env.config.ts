@@ -75,6 +75,28 @@ export const ENV = {
     })(),
     /** Searches allowed per user and minute */
     SEARCH_RATE_LIMIT_PER_MIN: Math.floor(positiveNumber(process.env.SEARCH_RATE_LIMIT_PER_MIN, 30)),
+    /** Searches allowed per IP and minute for visitors without a session (SPEC 19) */
+    SEARCH_RATE_LIMIT_PER_MIN_IP: Math.floor(positiveNumber(process.env.SEARCH_RATE_LIMIT_PER_MIN_IP, 10)),
+    // Image uploads (SPEC 14)
+    /** "local" (disk, dev and tests) or "s3" (any S3-compatible service) */
+    STORAGE_DRIVER: process.env.STORAGE_DRIVER === "s3" ? "s3" : "local",
+    /** Folder of the local store, served at /uploads */
+    LOCAL_UPLOADS_DIR: process.env.LOCAL_UPLOADS_DIR || "uploads",
+    /** Public base URL of the stored files, no trailing slash. Local default: this server's /uploads */
+    PUBLIC_UPLOADS_URL: (process.env.PUBLIC_UPLOADS_URL || `http://localhost:${process.env.PORT || 3000}/uploads`).replace(/\/+$/, ""),
+    S3_ENDPOINT: process.env.S3_ENDPOINT || "",
+    S3_REGION: process.env.S3_REGION || "auto",
+    S3_BUCKET: process.env.S3_BUCKET || "",
+    S3_ACCESS_KEY: process.env.S3_ACCESS_KEY || "",
+    S3_SECRET_KEY: process.env.S3_SECRET_KEY || "",
+    /** Largest upload accepted, in bytes (5 MB) */
+    UPLOAD_MAX_BYTES: Math.floor(positiveNumber(process.env.UPLOAD_MAX_BYTES, 5 * 1024 * 1024)),
+    /** Uploads allowed per user and minute */
+    UPLOAD_RATE_LIMIT_PER_MIN: Math.floor(positiveNumber(process.env.UPLOAD_RATE_LIMIT_PER_MIN, 10)),
+    /** Hours after which an upload that nothing uses is deleted */
+    UPLOAD_ORPHAN_TTL_HOURS: positiveNumber(process.env.UPLOAD_ORPHAN_TTL_HOURS, 24),
+    /** Express "trust proxy" setting (number of hops or "true"). Set it behind Nginx so req.ip is the visitor, not the proxy */
+    TRUST_PROXY: process.env.TRUST_PROXY || "",
     // Shopping assistant (SPEC 09). Without an OpenAI key the assistant is disabled
     OPENAI_API_KEY: process.env.OPENAI_API_KEY || "",
     OPENAI_MODEL: process.env.OPENAI_MODEL || "gpt-6-luna",

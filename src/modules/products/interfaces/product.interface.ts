@@ -11,4 +11,7 @@ export interface IProduct {
     image: string;
     createdAt: Date;
     updatedAt: Date;
+    /** Average of the reviews (1 decimal), null without reviews. Computed, never stored */
+    ratingAverage?: number | null;
+    ratingCount?: number;
 }

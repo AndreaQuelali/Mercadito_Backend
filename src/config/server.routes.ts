@@ -9,6 +9,7 @@ import reviewRouter from "../modules/reviews/reviews.routes";
 import sellerRouter from "../modules/sellers/sellers.routes";
 import notificationRouter from "../modules/notifications/notifications.routes";
 import assistantRouter from "../modules/assistant/assistant.routes";
+import uploadRouter from "../modules/uploads/uploads.routes";
 import { createDocsRouter } from "../docs/docs.router";
 import { ENV } from "./env.config";
 
@@ -24,6 +25,7 @@ export const routeMounts: [string, Router][] = [
   ["/seller", sellerRouter],
   ["/notification", notificationRouter],
   ["/assistant", assistantRouter],
+  ["/upload", uploadRouter],
 ];
 
 const router = Router();

@@ -20,6 +20,7 @@ const ERROR_RESPONSES: Record<string, { name: string; description: string }> = {
   "403": { name: "Forbidden", description: "The account is not allowed to do this" },
   "404": { name: "NotFound", description: "The resource does not exist (or is not yours)" },
   "409": { name: "Conflict", description: "The request conflicts with the current state" },
+  "413": { name: "PayloadTooLarge", description: "The uploaded file is larger than the allowed size" },
   "429": { name: "TooManyRequests", description: "Rate limit exceeded; the Retry-After header says how many seconds to wait" },
   "500": { name: "ServerError", description: "Unexpected failure. For POST /auth/refresh keep the session and retry" },
   "503": { name: "ServiceUnavailable", description: "The feature is disabled or its provider failed; the message can be shown to the user" },
@@ -98,7 +99,7 @@ function buildOperation(ep: Endpoint) {
       };
 
   const errorStatuses = new Set([
-    ...implicitErrors(ep.access, !!ep.body || !!ep.query),
+    ...implicitErrors(ep.access, !!ep.body || !!ep.query || !!ep.multipart),
     ...(ep.errors ?? []),
   ]);
   const responses: Record<string, unknown> = { [String(status)]: success };
@@ -123,6 +124,9 @@ function buildOperation(ep: Endpoint) {
             },
           },
         }
+      : {}),
+    ...(ep.multipart
+      ? { requestBody: { required: true, content: { "multipart/form-data": { schema: ep.multipart } } } }
       : {}),
     responses,
   };

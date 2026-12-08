@@ -1,3 +1,4 @@
+import { checkUploadOwnership, markUploadsAttached } from "../uploads/uploads.service";
 import { Request, Response } from "express";
 import { ENV } from "../../config/env.config";
 import {
@@ -33,7 +34,12 @@ export const createSeller = async (req: Request, res: Response) => {
       });
     }
 
+    // An image of ours must be an upload of this same user (SPEC 14)
+    const owned = await checkUploadOwnership(userId, [data.avatarUrl]);
+    if (!owned.ok) return res.status(400).send({ message: owned.message, status: 400, ok: false });
+
     const result = await createSellerService(userId, data);
+    if (result.ok) await markUploadsAttached([data.avatarUrl]);
     if (!result.ok) {
       const status =
         result.message.includes("already exists") ||
@@ -101,10 +107,14 @@ export const updateMySeller = async (req: Request, res: Response) => {
       });
     }
 
+    const owned = await checkUploadOwnership(userId, [data.avatarUrl, data.paymentQrUrl]);
+    if (!owned.ok) return res.status(400).send({ message: owned.message, status: 400, ok: false });
+
     const result = await updateMySellerService(userId, data);
     if (!result.ok) {
       return res.status(400).send({ message: result.message, status: 400, ok: false });
     }
+    await markUploadsAttached([data.avatarUrl, data.paymentQrUrl]);
     return res
       .status(200)
       .send({ message: result.message, status: 200, ok: true, data: result.data });
