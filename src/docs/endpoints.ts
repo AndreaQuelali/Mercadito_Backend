@@ -211,7 +211,9 @@ export const endpoints: Endpoint[] = [
     description:
       "Revenue and units come from the seller's own items in orders that are `paid`, `confirmed`, `shipped` or " +
       "`delivered`; `pending` and `cancelled` orders are not sales (they still show in `ordersByStatus`). " +
-      "The range filters by the creation date of the order. Without filters it covers all time.",
+      "The range filters by the creation date of the order. Without filters it covers all time. " +
+      "`series` groups the revenue by day, week or month (by range length) in the time zone `tz`, and `previous` " +
+      "holds the totals of the period right before a from/to range.",
     query: SalesQuerySchema,
     response: { description: "Sales summary", data: ref("SalesSummary") },
   },

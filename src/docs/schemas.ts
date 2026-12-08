@@ -341,6 +341,29 @@ export const componentSchemas: Record<string, JsonSchema> = {
         description: "Distinct orders that contain the seller's products, by status (all statuses are present)",
         properties: Object.fromEntries(Object.values(OrderStatus).map((s) => [s, { type: "integer" }])),
       },
+      series: {
+        type: "object",
+        description: "Revenue over time, in the seller's time zone, with empty buckets filled with zeros",
+        properties: {
+          bucket: { type: "string", enum: ["day", "week", "month"], description: "Up to 31 days: day; up to 120: week; longer: month" },
+          points: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                start: { type: "string", format: "date", description: "First day of the bucket (local date)" },
+                total: decimal,
+                orders: { type: "integer" },
+              },
+            },
+          },
+        },
+      },
+      previous: nullable({
+        type: "object",
+        description: "Totals of the period right before the range, same duration. null without a full from/to range",
+        properties: { total: decimal, ordersCount: { type: "integer" }, unitsSold: { type: "integer" } },
+      }),
       topProducts: {
         type: "array",
         maxItems: 5,

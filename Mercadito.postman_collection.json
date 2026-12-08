@@ -515,7 +515,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{API_URL}}/seller/sales?from=&to=",
+              "raw": "{{API_URL}}/seller/sales?from=&to=&tz=",
               "host": [
                 "{{API_URL}}"
               ],
@@ -535,10 +535,16 @@
                   "value": "",
                   "disabled": true,
                   "description": "End of the range, inclusive. A plain date includes that whole day (default: no upper bound)"
+                },
+                {
+                  "key": "tz",
+                  "value": "",
+                  "disabled": true,
+                  "description": "IANA time zone used to group the series by day (default: America/La_Paz)"
                 }
               ]
             },
-            "description": "Revenue and units come from the seller's own items in orders that are `paid`, `confirmed`, `shipped` or `delivered`; `pending` and `cancelled` orders are not sales (they still show in `ordersByStatus`). The range filters by the creation date of the order. Without filters it covers all time."
+            "description": "Revenue and units come from the seller's own items in orders that are `paid`, `confirmed`, `shipped` or `delivered`; `pending` and `cancelled` orders are not sales (they still show in `ordersByStatus`). The range filters by the creation date of the order. Without filters it covers all time. `series` groups the revenue by day, week or month (by range length) in the time zone `tz`, and `previous` holds the totals of the period right before a from/to range."
           }
         },
         {

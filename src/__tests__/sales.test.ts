@@ -5,10 +5,11 @@ import request from "supertest";
 vi.mock("../config/prisma", () => ({
   default: {
     orderItem: { findMany: vi.fn() },
+    $queryRaw: vi.fn(),
   },
 }));
 
-import { getSellerSalesService } from "../modules/sellers/sellers.service";
+import { bucketForRange, previousRange, getSellerSalesService } from "../modules/sellers/sellers.service";
 import { SalesQuerySchema } from "../modules/sellers/schemas/sales.schema";
 import prisma from "../config/prisma";
 
@@ -71,6 +72,8 @@ describe("getSellerSalesService", () => {
       unitsSold: 0,
       ordersByStatus: { pending: 0, paid: 0, confirmed: 0, shipped: 0, delivered: 0, cancelled: 0 },
       topProducts: [],
+      series: { bucket: "month", points: [] },
+      previous: null,
     });
   });
 
@@ -315,5 +318,117 @@ describe("GET /seller/sales controller", () => {
     const res = await request(app).get("/sales");
 
     expect(res.status).toBe(500);
+  });
+});
+
+describe("sales series and comparison", () => {
+  const D = (iso: string) => new Date(iso);
+
+  it("picks the bucket from the range length: day up to 31 days, week up to 120, month beyond", () => {
+    const end = D("2026-12-31T23:59:59.999Z");
+    const startFor = (days: number) => new Date(end.getTime() - days * 86_400_000 + 1);
+    expect(bucketForRange(startFor(7), end)).toBe("day");
+    expect(bucketForRange(startFor(31), end)).toBe("day");
+    expect(bucketForRange(startFor(32), end)).toBe("week");
+    expect(bucketForRange(startFor(90), end)).toBe("week");
+    expect(bucketForRange(startFor(120), end)).toBe("week");
+    expect(bucketForRange(startFor(121), end)).toBe("month");
+  });
+
+  it("previous range has the same duration and ends right before the range", () => {
+    const p = previousRange(D("2026-03-01T00:00:00.000Z"), D("2026-03-31T23:59:59.999Z"));
+    expect(p.to).toEqual(D("2026-02-28T23:59:59.999Z"));
+    expect(p.from).toEqual(D("2026-01-29T00:00:00.000Z"));
+  });
+
+  it("previous range crosses a year and a leap day", () => {
+    const y = previousRange(D("2027-01-01T00:00:00.000Z"), D("2027-01-07T23:59:59.999Z"));
+    expect(y.from).toEqual(D("2026-12-25T00:00:00.000Z"));
+    expect(y.to).toEqual(D("2026-12-31T23:59:59.999Z"));
+    const leap = previousRange(D("2028-03-01T00:00:00.000Z"), D("2028-03-07T23:59:59.999Z"));
+    expect(leap.to).toEqual(D("2028-02-29T23:59:59.999Z"));
+    expect(leap.from).toEqual(D("2028-02-23T00:00:00.000Z"));
+  });
+
+  it("returns the series from the database and computes the previous period", async () => {
+    db.orderItem.findMany.mockResolvedValueOnce([line({ order: { id: 1, status: "delivered", createdAt: D("2026-03-05T12:00:00Z") } })]);
+    db.orderItem.findMany.mockResolvedValueOnce([
+      line({ quantity: 1, order: { id: 2, status: "paid", createdAt: D("2026-02-05T12:00:00Z") } }),
+    ]);
+    db.$queryRaw.mockResolvedValue([
+      { start: "2026-03-01", total: "0", orders: 0 },
+      { start: "2026-03-05", total: "21.00", orders: 1 },
+    ]);
+
+    const result = await getSellerSalesService("s", {
+      from: D("2026-03-01T04:00:00Z"),
+      to: D("2026-04-10T03:59:59.999Z"),
+    });
+
+    expect(result.data.series).toEqual({
+      bucket: "week",
+      points: [
+        { start: "2026-03-01", total: "0.00", orders: 0 },
+        { start: "2026-03-05", total: "21.00", orders: 1 },
+      ],
+    });
+    expect(result.data.previous).toEqual({ total: "10.50", ordersCount: 1, unitsSold: 1 });
+    expect(db.orderItem.findMany).toHaveBeenCalledTimes(2);
+    const prevWhere = db.orderItem.findMany.mock.calls[1][0].where;
+    expect(prevWhere.order.createdAt.lte).toEqual(D("2026-03-01T03:59:59.999Z"));
+  });
+
+  it("has no comparison without a full range", async () => {
+    db.orderItem.findMany.mockResolvedValue([]);
+    db.$queryRaw.mockResolvedValue([]);
+
+    const open = await getSellerSalesService("s", {});
+    const half = await getSellerSalesService("s", { from: D("2026-03-01T00:00:00Z") });
+
+    expect(open.data.previous).toBeNull();
+    expect(half.data.previous).toBeNull();
+    expect(db.orderItem.findMany).toHaveBeenCalledTimes(2);
+  });
+
+  it("starts the all-time series at the first sale and groups by month", async () => {
+    db.orderItem.findMany.mockResolvedValue([
+      line({ order: { id: 1, status: "delivered", createdAt: D("2025-01-10T12:00:00Z") } }),
+      line({ order: { id: 2, status: "delivered", createdAt: D("2025-06-10T12:00:00Z") } }),
+    ]);
+    db.$queryRaw.mockResolvedValue([]);
+
+    const result = await getSellerSalesService("s", {});
+
+    expect(result.data.series.bucket).toBe("month");
+    const values = db.$queryRaw.mock.calls[0].slice(1);
+    expect(values).toContainEqual(D("2025-01-10T12:00:00Z"));
+  });
+
+  it("groups in La Paz by default and in the requested zone otherwise", async () => {
+    db.orderItem.findMany.mockResolvedValue([]);
+    db.$queryRaw.mockResolvedValue([]);
+    const range = { from: D("2026-03-01T00:00:00Z"), to: D("2026-03-07T23:59:59.999Z") };
+
+    await getSellerSalesService("s", range);
+    await getSellerSalesService("s", { ...range, tz: "America/Lima" });
+
+    expect(db.$queryRaw.mock.calls[0].slice(1)).toContain("America/La_Paz");
+    expect(db.$queryRaw.mock.calls[1].slice(1)).toContain("America/Lima");
+    expect(db.$queryRaw.mock.calls[0].slice(1)).toContain("day");
+  });
+
+  it("returns ok=false when the series query fails", async () => {
+    db.orderItem.findMany.mockResolvedValue([]);
+    db.$queryRaw.mockRejectedValue(new Error("boom"));
+
+    const result = await getSellerSalesService("s", { from: D("2026-03-01T00:00:00Z"), to: D("2026-03-07T00:00:00Z") });
+
+    expect(result.ok).toBe(false);
+  });
+
+  it("validates the time zone", () => {
+    expect(SalesQuerySchema.safeParse({ tz: "America/La_Paz" }).success).toBe(true);
+    expect(SalesQuerySchema.safeParse({ tz: "Nowhere/City" }).success).toBe(false);
+    expect(SalesQuerySchema.safeParse({ tz: "x; DROP TABLE" }).success).toBe(false);
   });
 });

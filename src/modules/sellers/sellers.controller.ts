@@ -213,7 +213,7 @@ export const getSellerSales = async (req: Request, res: Response) => {
         .send({ message: "`from` must not be after `to`", status: 400, ok: false });
     }
 
-    const result = await getSellerSalesService(sellerId, { from, to });
+    const result = await getSellerSalesService(sellerId, { from, to, tz: data.tz });
     if (!result.ok) {
       return res.status(500).send({ message: result.message, status: 500, ok: false });
     }
