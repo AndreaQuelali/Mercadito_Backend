@@ -11,6 +11,7 @@ import { CreateProductSchema } from "./schemas/createProduct.schema";
 import { UpdateProductSchema } from "./schemas/updateProduct.schema";
 import { ENV } from "../../config/env.config";
 import { Category } from "@prisma/client";
+import { checkUploadOwnership, markUploadsAttached } from "../uploads/uploads.service";
 
 export const createProduct = async (req: Request, res: Response) => {
   try {
@@ -28,10 +29,15 @@ export const createProduct = async (req: Request, res: Response) => {
       });
     }
 
+    // An image of ours must be an upload of this same user (SPEC 14); old external URLs keep working
+    const owned = await checkUploadOwnership(req.user?.sub as string, [data.image]);
+    if (!owned.ok) return res.status(400).send({ message: owned.message, status: 400, ok: false });
+
     const result = await createProductService({ ...data, sellerId });
     if (!result.ok) {
       return res.status(400).send({ message: result.message, status: 400, ok: false });
     }
+    await markUploadsAttached([data.image]);
     res.status(201).send({ message: result.message, status: 201, ok: true, data: result.data });
   } catch (error) {
     res.status(500).send({ message: "Error creating product", status: 500, ok: false });
@@ -44,7 +50,7 @@ export const getProductById = async (req: Request, res: Response) => {
     if (Number.isNaN(id)) {
       return res.status(400).send({ message: "Invalid product id", status: 400, ok: false });
     }
-    const result = await getProductByIdService(id);
+    const result = await getProductByIdService(id, { sellerId: req.user?.sellerId, role: req.user?.role });
     if (!result.ok) {
       return res.status(404).send({ message: result.message, status: 404, ok: false });
     }
@@ -133,11 +139,15 @@ export const updateProduct = async (req: Request, res: Response) => {
       });
     }
 
+    const owned = await checkUploadOwnership(req.user?.sub as string, [data.image]);
+    if (!owned.ok) return res.status(400).send({ message: owned.message, status: 400, ok: false });
+
     const result = await updateProductService(id, data, sellerId);
     if (!result.ok) {
       const status = result.message.startsWith("Forbidden") ? 403 : 400;
       return res.status(status).send({ message: result.message, status, ok: false });
     }
+    await markUploadsAttached([data.image]);
     res.status(200).send({ message: result.message, status: 200, ok: true, data: result.data });
   } catch (error) {
     res.status(500).send({ message: "Error updating product", status: 500, ok: false });

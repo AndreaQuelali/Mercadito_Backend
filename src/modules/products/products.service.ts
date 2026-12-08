@@ -5,6 +5,7 @@ import { IProduct } from "./interfaces/product.interface";
 import prisma from "../../config/prisma";
 import { IProductFilter } from "./dtos/productFilter.dto";
 import { enqueueProductEmbedding } from "../../tools/embeddingQueue.tool";
+import { withRatings } from "../reviews/ratings";
 
 export const createProductService = async (
   payload: ICreateProduct
@@ -29,17 +30,26 @@ export const createProductService = async (
   }
 };
 
+/** Who is looking: the owner and admins still see a hidden product, everyone else gets "not found" */
+export interface IProductViewer {
+  sellerId?: string | null;
+  role?: string;
+}
+
 export const getProductByIdService = async (
-  id: number
+  id: number,
+  viewer?: IProductViewer
 ): Promise<IServiceResponse<IProduct | null>> => {
   try {
     const product = await prisma.product.findUnique({
       where: { id: Number(id) },
     });
-    if (!product) {
+    const canSeeHidden = viewer?.role === "admin" || (!!viewer?.sellerId && viewer.sellerId === product?.sellerId);
+    if (!product || (product.hidden && !canSeeHidden)) {
       return { message: "Product not found", ok: false, data: null };
     }
-    return { message: "Product fetched", ok: true, data: product };
+    const [withRating] = await withRatings([product]);
+    return { message: "Product fetched", ok: true, data: withRating as unknown as IProduct };
   } catch (error) {
     return { message: "Error fetching product", ok: false, data: null };
   }
@@ -66,7 +76,8 @@ export const readProductService = async (
   filter: IProductFilter = {}
 ): Promise<IServiceResponse<IProduct[]>> => {
   try {
-    const where: any = {};
+    // Hidden products (SPEC 20) never show in the public catalog
+    const where: any = { hidden: false };
 
     if (filter.name) {
       where.name = { contains: filter.name, mode: "insensitive" };
@@ -93,11 +104,14 @@ export const readProductService = async (
       orderBy: { createdAt: "desc" },
     });
 
+    // One aggregated query for every rating, not one per product
+    const rated = await withRatings(result);
+
     // Return empty array instead of error when no products match
     return {
       message: result.length === 0 ? "No products found" : "Products",
       ok: true,
-      data: result as unknown as IProduct[],
+      data: rated as unknown as IProduct[],
     };
   } catch (error) {
     return {

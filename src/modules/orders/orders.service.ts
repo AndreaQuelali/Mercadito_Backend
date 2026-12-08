@@ -165,9 +165,9 @@ async function changeOrderStatus(
     } else {
       await sendOrderStatusEmail(previous.user.email, orderId, to, trimmed);
     }
-    await notifyOrderStatus(previous.userId, orderId, to, trimmed);
+    await notifyOrderStatus(previous.userId, orderId, to, trimmed, "buyer");
     // The seller already knows what they did; tell them when the buyer (or an admin) acted
-    if (actor.role !== "seller") await notifyOrderStatus(previous.seller.userId, orderId, to, trimmed);
+    if (actor.role !== "seller") await notifyOrderStatus(previous.seller.userId, orderId, to, trimmed, "seller");
   } catch {
     console.log(`[notify:fallback] order:status for order ${orderId} not delivered`);
   }

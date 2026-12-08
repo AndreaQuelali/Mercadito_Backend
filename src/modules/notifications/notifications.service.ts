@@ -1,5 +1,15 @@
 import prisma from "../../config/prisma";
 import { IServiceResponse } from "../../types";
+import { getIO } from "../../config/socket";
+
+/** Tells the user's other open tabs that something was read, so every counter agrees. Best-effort. */
+function emitRead(userId: string, payload: { id?: number; all?: boolean }) {
+  try {
+    getIO().to(`user:${userId}`).emit("notifications:read", payload);
+  } catch {
+    // no socket server (tests, scripts): the other tabs catch up when they regain focus
+  }
+}
 
 export interface IListNotificationsOptions {
   page: number;
@@ -28,7 +38,8 @@ export async function listNotificationsService(
     return {
       ok: true,
       message: "Notifications fetched",
-      data: { items, total, unread: unreadCount, page, limit },
+      // `unread` is the total of unread notifications (not only of this page); `unreadCount` is the same number
+      data: { items, total, unread: unreadCount, unreadCount, page, limit },
     };
   } catch (error) {
     return { ok: false, message: "Error fetching notifications" };
@@ -50,6 +61,7 @@ export async function markNotificationReadService(
       where: { id },
       data: { readAt: new Date() },
     });
+    emitRead(userId, { id });
     return { ok: true, message: "Notification marked as read", data: updated };
   } catch (error) {
     return { ok: false, message: "Error updating notification" };
@@ -64,6 +76,7 @@ export async function markAllNotificationsReadService(
       where: { userId, readAt: null },
       data: { readAt: new Date() },
     });
+    emitRead(userId, { all: true });
     return { ok: true, message: "Notifications marked as read", data: { updated: count } };
   } catch (error) {
     return { ok: false, message: "Error updating notifications" };

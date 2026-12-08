@@ -38,6 +38,11 @@ enum SellerStatus {
   suspended
 }
 
+enum AccountStatus {
+  active
+  suspended
+}
+
 model User {
   id               String   @id @default(uuid())
   firstName        String
@@ -52,12 +57,27 @@ model User {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
+  // Account (SPEC 18): a new email waits for its confirmation link; deletedAt marks an anonymized account
+  pendingEmail         String?
+  emailChangeTokenHash String?   @unique
+  emailChangeExpiresAt DateTime?
+  deletedAt            DateTime?
+
+  // Terms and privacy accepted at registration (SPEC 21); null = must accept at the next login
+  acceptedTermsAt      DateTime?
+  acceptedTermsVersion String?
+
+  // Moderation (SPEC 20): a suspended account cannot sign in
+  status          AccountStatus @default(active)
+  suspendedReason String?
+
   // Relations
   carts   Cart[]
   orders  Order[]
   reviews       Review[]
   seller        Seller?
   notifications Notification[]
+  uploads       Upload[]
 }
 
 model Notification {
@@ -115,6 +135,10 @@ model Product {
   reviews    Review[]
   seller     Seller    @relation(fields: [sellerId], references: [id])
   embedding  ProductEmbedding?
+
+  // Moderation (SPEC 20): hidden products leave the catalog, search and assistant but are kept
+  hidden       Boolean @default(false)
+  hiddenReason String?
 }
 
 /// One vector per product. Written and read only with raw SQL (Prisma cannot map `vector`).
@@ -256,4 +280,35 @@ model Review {
   product Product @relation(fields: [productId], references: [id])
 
   @@unique([userId, productId])
+}
+
+/// A file the user uploaded (SPEC 14). attachedAt stays null until a product, store or QR uses it;
+/// the ones never used are deleted after UPLOAD_ORPHAN_TTL_HOURS.
+model Upload {
+  id         String    @id @default(uuid())
+  userId     String
+  key        String    @unique
+  url        String    @unique
+  thumbUrl   String
+  bytes      Int
+  attachedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([attachedAt, createdAt])
+  @@index([userId])
+}
+
+/// Every action an admin takes, with who, on what and why (SPEC 20)
+model AdminAction {
+  id         Int      @id @default(autoincrement())
+  adminId    String
+  action     String // user:suspend | user:reactivate | product:hide | product:show | review:delete
+  targetType String
+  targetId   String
+  reason     String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
 }

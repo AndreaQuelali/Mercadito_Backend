@@ -201,6 +201,11 @@ Todas las variables disponibles están en `.env.example`. A continuación se des
 | `JWT_SECRET` | **Sí** | Secreto para firmar los JWT. Usar un valor aleatorio fuerte. |
 | `ACCESS_TOKEN_TTL` | No | Vida del access token, formato `jsonwebtoken` (default: `15m`) |
 | `REFRESH_TOKEN_TTL_SECONDS` | No | Vida de la sesión / refresh token en segundos (default: `604800`, 7 días) |
+| `PASSWORD_MAX_ATTEMPTS` | No | Intentos con contraseña actual incorrecta antes de un `429` por usuario (default: `5`) |
+| `PASSWORD_ATTEMPT_WINDOW_SECONDS` | No | Cuánto dura el bloqueo y el contador (default: `900`) |
+| `EMAIL_CHANGE_TTL_MINUTES` | No | Vigencia del enlace de cambio de correo (default: `60`) |
+| `CONTACT_EMAIL` | No | Correo del equipo que recibe el formulario de `/ayuda` (default: `soporte@mercadito.app`) |
+| `CONTACT_RATE_LIMIT_PER_HOUR` | No | Mensajes de contacto por IP y hora (default: `5`) |
 | `SALTS` | No | Rounds de bcrypt (default: `10`, rango válido: 1–31) |
 | `APP_URL` | No | URL base del frontend para links de reset (dev: `http://localhost:4200`) |
 | `CORS_ORIGIN` | No | Origen permitido para CORS. Ej: `http://localhost:4200`. Usar `*` solo en dev. |
@@ -226,6 +231,8 @@ Todas las variables disponibles están en `.env.example`. A continuación se des
 | `EMBEDDINGS_PROVIDER` | `voyage` | `fake` es determinista, solo para tests y el arranque falla si `NODE_ENV` no es `test` |
 | `SEARCH_MIN_SIMILARITY` | `0.47` | Similitud coseno mínima para que un candidato vectorial entre al ranking |
 | `SEARCH_RATE_LIMIT_PER_MIN` | `30` | Búsquedas por usuario y minuto (`429` con `Retry-After` al superarlo) |
+| `SEARCH_RATE_LIMIT_PER_MIN_IP` | `10` | Búsquedas por IP y minuto para visitantes sin sesión |
+| `TRUST_PROXY` | *(vacío)* | Saltos de proxy de confianza (`1` detrás de Nginx) para que el límite por IP use la IP del visitante |
 
 - Postgres usa la imagen `pgvector/pgvector:pg17`; la migración `add_product_embeddings` crea la extensión `vector`. Haz un respaldo de `./database` antes del primer arranque con la imagen nueva.
 - Crear o editar un producto encola su indexado en la cola BullMQ `embeddings` (un trabajo por producto, 5 intentos con backoff exponencial); guardar nunca espera a Voyage. Un producto nuevo aparece al instante por texto y por vectores unos segundos después.
@@ -256,6 +263,21 @@ Todas las variables disponibles están en `.env.example`. A continuación se des
 - Los mensajes, el carrito y los pedidos del usuario se envían a OpenAI.
 
 **Evaluación:** `npm run eval:assistant` corre los casos de `src/eval/assistant/cases.json` contra el modelo real con un catálogo y un carrito en memoria (no toca la base de datos), imprime una tabla, un resumen en JSON con el costo en tokens y guarda el detalle en `src/eval/assistant/results.json`. Pasa con ≥ 90 % de los casos y el 100 % de los de seguridad.
+
+### Subida de imágenes
+
+| Variable | Default | Descripción |
+|---|---|---|
+| `STORAGE_DRIVER` | `local` | `local` guarda en disco (desarrollo y tests, se sirve en `/uploads`); `s3` usa cualquier servicio compatible con S3 (Cloudflare R2, MinIO, AWS S3) |
+| `LOCAL_UPLOADS_DIR` | `uploads` | Carpeta del almacén local (ignorada por git) |
+| `PUBLIC_UPLOADS_URL` | `http://localhost:<PORT>/uploads` | URL pública base de los archivos, sin barra final. En producción, la del bucket o su CDN |
+| `S3_ENDPOINT` | *(vacío)* | Endpoint del servicio S3 (vacío = AWS) |
+| `S3_REGION` | `auto` | Región |
+| `S3_BUCKET` | *(vacío)* | Bucket |
+| `S3_ACCESS_KEY` / `S3_SECRET_KEY` | *(vacío)* | Credenciales del bucket |
+| `UPLOAD_MAX_BYTES` | `5242880` | Tamaño máximo de una subida (5 MB) |
+| `UPLOAD_RATE_LIMIT_PER_MIN` | `10` | Subidas por usuario y minuto |
+| `UPLOAD_ORPHAN_TTL_HOURS` | `24` | Horas tras las que se borra una subida que nada usa |
 
 ### Email SMTP (desarrollo con Mailpit)
 
@@ -309,12 +331,13 @@ Las tablas siguientes son un resumen; la referencia completa (esquemas de reques
 
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
-| `POST` | `/auth/register` | Público | Registra un nuevo usuario (rol `user` por defecto) |
+| `POST` | `/auth/register` | Público | Registra un nuevo usuario (rol `user` por defecto). Exige `acceptTerms: true` (`400` si falta o es falso) y guarda cuándo y qué versión (`TERMS_VERSION`) aceptó |
 | `POST` | `/auth/login` | Público | Login → retorna `token` (JWT de acceso, 15 min) y `refreshToken` |
 | `POST` | `/auth/refresh` | Público | Body `{ "refreshToken" }` → nuevo `token` + nuevo `refreshToken` (rotativo). `401` si es inválido, expirado o ya usado |
 | `POST` | `/auth/logout` | Público | Body `{ "refreshToken" }` → revoca la sesión (idempotente) |
 | `POST` | `/auth/password/forgot` | Público | Solicitar reset de contraseña |
 | `POST` | `/auth/password/reset` | Público | Confirmar nuevo password con token |
+| `POST` | `/auth/password/change` | Usuario | Cambia la contraseña con la actual (`403` si es incorrecta, `429` tras varios intentos). Cierra las demás sesiones; envía el `refreshToken` de este dispositivo para conservarlo |
 
 ### Seller (perfil de vendedor)
 
@@ -324,7 +347,7 @@ Las tablas siguientes son un resumen; la referencia completa (esquemas de reques
 | `GET` | `/seller/mine` | Seller activo | Ver mi perfil de vendedor |
 | `PATCH` | `/seller/mine` | Seller activo | Editar mi perfil de vendedor |
 | `DELETE` | `/seller/mine` | Seller activo | Eliminar perfil (falla si hay productos) |
-| `GET` | `/seller/sales` | Seller (activo o suspendido) | Resumen de ventas de mi puesto. Query opcional: `from`, `to` (`YYYY-MM-DD` o ISO 8601; una fecha sola en `to` incluye todo el día) |
+| `GET` | `/seller/sales` | Seller (activo o suspendido) | Resumen de ventas de mi puesto. Query opcional: `from`, `to` (`YYYY-MM-DD` o ISO 8601; una fecha sola en `to` incluye todo el día), `tz` (zona IANA, por defecto `America/La_Paz`). Incluye `series` (ingresos por día/semana/mes) y `previous` (período anterior de igual duración) |
 | `GET` | `/seller/notification-settings` | Seller (activo o suspendido) | Qué eventos recibo (`order:new`, `stock:low`, `review:new`) y el umbral de stock bajo (`lowStockThreshold`, solo lectura) |
 | `PATCH` | `/seller/notification-settings` | Seller (activo o suspendido) | Activar/desactivar eventos. Body parcial, p. ej. `{ "stock:low": false }`. Un evento desactivado no se emite ni se guarda en el historial |
 | `GET` | `/seller` | Admin | Listar todos los sellers |
@@ -336,8 +359,8 @@ Las tablas siguientes son un resumen; la referencia completa (esquemas de reques
 
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
-| `GET` | `/product` | Público | Listar productos (filtros: `name`, `category`, `minPrice`, `maxPrice`, `startAt`, `endAt`) |
-| `GET` | `/product/search` | Usuario | Búsqueda híbrida (vectorial + texto en español): `q` (1-200), `limit` (1-25, default 10), `category`, `includeOutOfStock`. Responde `{ mode: "hybrid" | "text", items }`; `text` significa que Voyage no está disponible |
+| `GET` | `/product` | Público | Listar productos (filtros: `name`, `category`, `minPrice`, `maxPrice`, `startAt`, `endAt`). Cada producto trae `ratingAverage` (1 decimal, `null` sin reseñas) y `ratingCount`, calculados con una sola consulta agregada |
+| `GET` | `/product/search` | Público | Búsqueda híbrida (vectorial + texto en español): `q` (1-200), `limit` (1-25, default 10), `category`, `includeOutOfStock`. Responde `{ mode: "hybrid" | "text", items }`; `text` significa que Voyage no está disponible. Con sesión se limita por usuario; sin sesión, por IP (más estricto) |
 | `GET` | `/product/:id` | Público | Obtener un producto por ID |
 | `GET` | `/product/mine` | Seller activo | Listar los productos propios |
 | `POST` | `/product` | Seller activo | Crear producto |
@@ -395,6 +418,11 @@ Estados válidos: `pending` → `paid` → `confirmed` → `shipped` → `delive
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
 | `GET` | `/user/profile` | Cualquiera | Perfil del usuario autenticado |
+| `PATCH` | `/user/me` | Usuario | Edita nombre, apellido, teléfono, país y ciudad. Devuelve un token nuevo con el nombre al día |
+| `POST` | `/user/me/terms` | Usuario | `{ acceptTerms: true }`: acepta los términos vigentes (cuentas anteriores o cuando cambia la versión). El token de acceso lleva `terms: false` hasta entonces |
+| `POST` | `/user/me/email` | Usuario | Pide cambiar el correo (pide la contraseña). El correo nuevo recibe un enlace de un solo uso que vence (`EMAIL_CHANGE_TTL_MINUTES`, 60) |
+| `POST` | `/user/me/email/confirm` | Usuario | `{ token }`: activa el correo nuevo; hasta entonces sigue valiendo el anterior |
+| `DELETE` | `/user/me` | Usuario | Elimina la cuenta **anonimizándola** (pide la contraseña): los pedidos y reseñas quedan sin datos personales. Un vendedor debe antes no tener pedidos pendientes ni productos con stock |
 | `GET` | `/user` | Admin | Listar usuarios (filtros: `firstName`, `lastName`, `email`, `role`, `country`, `city`) |
 | `GET` | `/user/:id` | Autenticado | Obtener usuario por ID |
 | `PATCH` | `/user/:id` | Admin | Actualizar datos de usuario |
@@ -404,10 +432,47 @@ Estados válidos: `pending` → `paid` → `confirmed` → `shipped` → `delive
 
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
-| `POST` | `/review` | Cualquiera | Crear reseña (requiere orden con status `delivered`) |
-| `GET` | `/review/product/:productId` | Público | Listar reseñas de un producto |
+| `POST` | `/review` | Usuario | Crear reseña (requiere orden con status `delivered`; una por usuario y producto) |
+| `GET` | `/review/product/:productId` | Público | Reseñas paginadas (`page`, `limit` ≤ 50, default 10), la más reciente primero, con `average` y `count`. Cada autor aparece con su nombre y la inicial del apellido |
+| `GET` | `/review/product/:productId/mine` | Usuario | `{ canReview, review }`: si puede calificar (pedido entregado, sin reseña) y su reseña, si existe |
+| `GET` | `/review/pending` | Usuario | Ids de productos entregados que aún no calificó |
+| `PATCH` | `/review/:id` | Autor | Editar `rating` y/o `comment` (`403` si es de otra persona) |
+| `DELETE` | `/review/:id` | Autor | Borrar la reseña propia (el promedio se recalcula solo: nunca se guarda) |
 
-Body de creación: `{ "productId": 5, "rating": 4, "comment": "Excelente" }` (rating: 1–5)
+Body de creación: `{ "productId": 5, "rating": 4, "comment": "Excelente" }` (rating: 1–5, comentario de hasta 500 caracteres)
+
+### Contacto
+
+| Método | Ruta | Auth | Descripción |
+|---|---|---|---|
+| `POST` | `/contact` | Público | `{ name, email, subject, message }`: envía el mensaje al equipo por correo (texto plano, no se guarda) y responde `204`. Límite por IP y hora (`429` con `Retry-After`) |
+
+### Administración y moderación
+
+Todas exigen rol `admin` (`403` para cualquier otro usuario). El rol se lee de la base de datos, no del token. Cada acción queda en el registro con quién, cuándo, sobre qué y el motivo, en la misma transacción.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `GET` | `/admin/users` | Usuarios paginados (20 por página). Query: `q` (nombre o correo), `role`, `status`, `page` |
+| `GET` | `/admin/users/:id` | Detalle: datos, puesto si es vendedor, cantidad de pedidos y de reseñas |
+| `PATCH` | `/admin/users/:id/status` | `{ status: "active" | "suspended", reason }`. Una cuenta suspendida no puede iniciar sesión (`403`) ni renovar el token, y su sesión abierta se cierra. Un admin no puede suspenderse ni suspender al último admin activo (`409`) |
+| `GET` | `/admin/products` | Todos los productos, ocultos o no. Query: `q`, `sellerId`, `category`, `hidden`, `page` |
+| `PATCH` | `/admin/products/:id/visibility` | `{ hidden, reason }`. Un producto oculto sale del catálogo, la búsqueda, el detalle público, el carrito y el asistente, pero no se borra. Su dueño lo sigue viendo con el motivo y recibe un aviso (`product:hidden` / `product:shown`) |
+| `DELETE` | `/admin/reviews/:id` | `{ reason }`. Elimina la reseña; el promedio se recalcula solo porque se calcula al leer |
+| `GET` | `/admin/audit` | Registro de acciones, de la más reciente a la más antigua, paginado |
+
+> **Suspensión inmediata:** al suspender se marca la cuenta en Redis (`suspended:<id>`) y el middleware de sesión rechaza sus access tokens al instante; si Redis no responde, deja pasar la petición. No hay forma de crear un admin por la API: se asigna el rol `admin` en la base de datos.
+
+### Imágenes
+
+| Método | Ruta | Auth | Descripción |
+|---|---|---|---|
+| `POST` | `/upload/image` | Usuario | Sube una imagen (`multipart/form-data`, campo `file`): JPG, PNG o WebP de hasta 5 MB. Responde `201 { id, url, thumbUrl }` |
+
+- El tipo se valida por el **contenido** del archivo (un `.exe` renombrado a `.jpg` responde `400`; más de 5 MB, `413`; demasiadas subidas, `429` con `Retry-After`).
+- Se corrige la orientación, se **quitan los metadatos** (ubicación, dispositivo) y se reconvierte a WebP: 1600 px de lado como máximo y una miniatura de 400 px.
+- Use la `url` devuelta como `image` de un producto, `avatarUrl` del puesto o `paymentQrUrl`. Una URL de **otra** persona se rechaza con `400`; las URL externas antiguas siguen funcionando.
+- Una subida que nada usa se borra a las 24 horas (limpieza cada hora).
 
 ---
 
@@ -479,10 +544,11 @@ Todos se emiten a la sala personal `user:<id>` y además se guardan en el histor
 
 | Evento | Destinatario | Cuándo | Payload |
 |---|---|---|---|
-| `order:status` | Comprador y vendedores del pedido | Un pedido pasa a `confirmed` | `{ orderId, status }` |
-| `order:new` | Cada vendedor involucrado | Checkout exitoso (solo sus ítems) | `{ orderId, items: [{ productId, name, quantity }] }` |
+| `order:status` | Comprador y vendedores del pedido | Cada cambio de estado del pedido | `{ orderId, status, reason?, audience? }` (`audience`: `buyer` o `seller`, a quién va dirigido) |
+| `order:new` | Cada vendedor involucrado | Checkout exitoso (solo sus ítems) | `{ orderId, buyerName?, items: [{ productId, name, quantity }] }` |
 | `stock:low` | Vendedor del producto | Tras una venta, el stock queda ≤ `LOW_STOCK_THRESHOLD` (incluye `0`) | `{ productId, name, stock, threshold }` |
 | `review:new` | Vendedor del producto | Se crea una reseña | `{ productId, name, rating }` |
+| `notifications:read` | El mismo usuario (otras pestañas) | Marca una o todas como leídas | `{ id }` o `{ all: true }` (no se guarda en el historial) |
 
 Las notificaciones son *best-effort*: si el socket no está inicializado o falla el guardado del historial, el flujo de negocio (checkout, reseña) no se interrumpe.
 
@@ -496,7 +562,7 @@ Historial persistente de los eventos anteriores. Todas las rutas requieren JWT y
 | `PATCH` | `/notification/read-all` | Marcar todas como leídas |
 | `PATCH` | `/notification/:id/read` | Marcar una como leída (`404` si no es del usuario) |
 
-La respuesta de `GET /notification` incluye `data: { items, total, unread, page, limit }`.
+La respuesta de `GET /notification` incluye `data: { items, total, unread, unreadCount, page, limit }`: `unread` y `unreadCount` son el total de avisos sin leer del usuario (todas las páginas), no solo los de la página.
 
 ---
 

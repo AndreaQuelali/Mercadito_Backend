@@ -15,6 +15,8 @@ import { SearchQuerySchema } from "../modules/search/schemas/searchQuery.schema"
 import { CreateProductSchema } from "../modules/products/schemas/createProduct.schema";
 import { UpdateProductSchema } from "../modules/products/schemas/updateProduct.schema";
 import { CreateReviewSchema } from "../modules/reviews/schemas/createReview.schema";
+import { UpdateReviewSchema } from "../modules/reviews/schemas/updateReview.schema";
+import { ListReviewsQuerySchema } from "../modules/reviews/schemas/reviewQuery.schema";
 import {
   CreateSellerSchema,
   UpdateSellerSchema,
@@ -22,6 +24,23 @@ import {
 } from "../modules/sellers/schemas/seller.schema";
 import { SalesQuerySchema } from "../modules/sellers/schemas/sales.schema";
 import { NotificationSettingsSchema } from "../modules/sellers/schemas/notificationSettings.schema";
+import { ContactSchema } from "../modules/contact/contact.schema";
+import {
+  AuditQuerySchema,
+  DeleteReviewSchema,
+  ListProductsQuerySchema,
+  ListUsersQuerySchema,
+  ProductVisibilitySchema,
+  UserStatusSchema,
+} from "../modules/admin/admin.schemas";
+import {
+  AcceptTermsSchema,
+  ChangeEmailSchema,
+  ChangePasswordSchema,
+  ConfirmEmailSchema,
+  DeleteAccountSchema,
+  UpdateProfileSchema,
+} from "../modules/users/account/account.schemas";
 import { JsonSchema, ProductQuerySchema, UpdateUserBodySchema, UserQuerySchema } from "./schemas";
 
 /**
@@ -48,6 +67,8 @@ export interface Endpoint {
   query?: z.ZodType;
   body?: z.ZodType;
   bodyExample?: unknown;
+  /** A file upload instead of a JSON body: multipart/form-data with this schema */
+  multipart?: JsonSchema;
   response?: {
     status?: number;
     description?: string;
@@ -73,6 +94,9 @@ export const tags = [
   { name: "Cart", description: "Shopping cart and checkout" },
   { name: "Orders", description: "Orders of the buyer and of the seller" },
   { name: "Reviews", description: "Reviews, only after the order was delivered" },
+  { name: "Uploads", description: "Image uploads for products, stores and QR codes" },
+  { name: "Contact", description: "Contact form of the help page" },
+  { name: "Admin", description: "Moderation: users, products, reviews and the audit log. Admin only; every action is logged" },
   { name: "Users", description: "Profiles and user administration" },
   { name: "Notifications", description: "History of the real-time events (see the Socket.IO section of the README)" },
 ];
@@ -90,7 +114,7 @@ export const endpoints: Endpoint[] = [
     body: RegisterSchema,
     bodyExample: {
       firstName: "Ana", lastName: "Quispe", email: "ana@example.com", password: "Secreto#123",
-      phoneNumber: "71234567", phoneCountryCode: "+591", country: "Bolivia", city: "La Paz",
+      phoneNumber: "71234567", phoneCountryCode: "+591", country: "Bolivia", city: "La Paz", acceptTerms: true,
     },
     response: {
       status: 201, description: "Account created",
@@ -129,6 +153,14 @@ export const endpoints: Endpoint[] = [
     body: ForgotPasswordSchema,
     bodyExample: { email: "ana@example.com" },
     response: { description: "If the email exists, a reset link was sent" },
+  },
+  {
+    method: "post", path: "/auth/password/change", tag: "Auth", summary: "Change my password", access: "user",
+    description: "Needs the current password (`403` if wrong, `429` after too many wrong attempts). Closes every other session; send this device's `refreshToken` to keep it open.",
+    body: ChangePasswordSchema,
+    bodyExample: { currentPassword: "Secreto#123", newPassword: "NuevoSecreto#456", refreshToken: "9c1e...7d" },
+    response: { description: "Password updated" },
+    errors: [403, 429],
   },
   {
     method: "post", path: "/auth/password/reset", tag: "Auth", summary: "Set a new password with a reset token", access: "public",
@@ -188,7 +220,9 @@ export const endpoints: Endpoint[] = [
     description:
       "Revenue and units come from the seller's own items in orders that are `paid`, `confirmed`, `shipped` or " +
       "`delivered`; `pending` and `cancelled` orders are not sales (they still show in `ordersByStatus`). " +
-      "The range filters by the creation date of the order. Without filters it covers all time.",
+      "The range filters by the creation date of the order. Without filters it covers all time. " +
+      "`series` groups the revenue by day, week or month (by range length) in the time zone `tz`, and `previous` " +
+      "holds the totals of the period right before a from/to range.",
     query: SalesQuerySchema,
     response: { description: "Sales summary", data: ref("SalesSummary") },
   },
@@ -216,12 +250,12 @@ export const endpoints: Endpoint[] = [
     errors: [400],
   },
   {
-    method: "get", path: "/product/search", tag: "Products", summary: "Search products (semantic + text)", access: "user",
+    method: "get", path: "/product/search", tag: "Products", summary: "Search products (semantic + text)", access: "public",
     description:
       "Hybrid search: a vector ranking (Voyage embeddings in pgvector, only candidates above a minimum similarity) and a " +
       "Spanish full-text ranking, merged with Reciprocal Rank Fusion. When embeddings are unavailable it answers with " +
       "text results only and `mode: \"text\"`. Products without stock are excluded unless `includeOutOfStock=true`. " +
-      "Limited per user and minute: the 429 response carries a `Retry-After` header.",
+      "Open to visitors. Limited per user and minute with a session, and per IP and minute (stricter) without one: the 429 response carries a `Retry-After` header.",
     query: SearchQuerySchema,
     response: { description: "Ranked products", data: ref("SearchResults") },
     errors: [400, 429],
@@ -371,8 +405,35 @@ export const endpoints: Endpoint[] = [
   // Reviews
   {
     method: "get", path: "/review/product/:productId", tag: "Reviews", summary: "List the reviews of a product", access: "public",
-    response: { description: "Reviews, newest first", data: list("Review") },
+    description: "Paginated, newest first, with the average and the number of reviews. Reviewers appear as first name plus the initial of the last name.",
+    query: ListReviewsQuerySchema,
+    response: { description: "A page of reviews", data: ref("ReviewPage") },
     errors: [400],
+  },
+  {
+    method: "get", path: "/review/product/:productId/mine", tag: "Reviews", summary: "Can I review this product, and what did I write", access: "user",
+    response: { description: "Whether the form applies and my review, if any", data: ref("ReviewStatus") },
+    errors: [400],
+  },
+  {
+    method: "get", path: "/review/pending", tag: "Reviews", summary: "Delivered products I have not reviewed yet", access: "user",
+    response: { description: "Product ids", data: { type: "array", items: { type: "integer" } } },
+  },
+  {
+    method: "patch", path: "/review/:id", tag: "Reviews", summary: "Edit my review", access: "user",
+    description: "Only the author. At least one of rating or comment.",
+    params: { id: "integer" },
+    body: UpdateReviewSchema,
+    bodyExample: { rating: 4, comment: "Mejoró con los días" },
+    response: { description: "The updated review", data: ref("PublicReview") },
+    errors: [400, 403, 404],
+  },
+  {
+    method: "delete", path: "/review/:id", tag: "Reviews", summary: "Delete my review", access: "user",
+    description: "Only the author. The product average is recalculated because it is never stored.",
+    params: { id: "integer" },
+    response: { description: "Review deleted" },
+    errors: [400, 403, 404],
   },
   {
     method: "post", path: "/review", tag: "Reviews", summary: "Review a product", access: "user",
@@ -382,11 +443,76 @@ export const endpoints: Endpoint[] = [
     response: { status: 201, description: "Review created", data: ref("Review") },
   },
 
+  // Uploads
+  {
+    method: "post", path: "/upload/image", tag: "Uploads", summary: "Upload an image", access: "user",
+    description:
+      "Multipart field `file`: JPG, PNG or WebP up to 5 MB. The real type is checked from the bytes, the orientation is fixed, " +
+      "location and device metadata are removed and the image is re-encoded to WebP (up to 1600 px, plus a 400 px thumbnail). " +
+      "Use the returned `url` as the product image, store avatar or payment QR. An upload that nothing uses is deleted after 24 hours. " +
+      "Limited per user and minute: the 429 response carries a `Retry-After` header.",
+    multipart: {
+      type: "object",
+      required: ["file"],
+      properties: { file: { type: "string", format: "binary", description: "The image" } },
+    },
+    response: { status: 201, description: "Image stored", data: ref("UploadedImage") },
+    errors: [400, 413, 429],
+  },
+
+  // Contact
+  {
+    method: "post", path: "/contact", tag: "Contact", summary: "Send a message to the team", access: "public",
+    description: "Mails the message to the team (it is not stored). Limited per IP and hour: `429` with `Retry-After`.",
+    body: ContactSchema,
+    bodyExample: { name: "Ana Quispe", email: "ana@example.com", subject: "No puedo subir mi foto", message: "Me sale un error al subir la foto de mi producto." },
+    response: { status: 204, description: "Message sent" },
+    errors: [429],
+  },
+
   // Users
   {
     method: "get", path: "/user/profile", tag: "Users", summary: "Get my profile", access: "user",
     response: { description: "My profile", data: ref("User") },
     errors: [400],
+  },
+  {
+    method: "patch", path: "/user/me", tag: "Users", summary: "Edit my personal data", access: "user",
+    description: "Only the fields sent change; the response carries a new access token whose `name` claim is up to date.",
+    body: UpdateProfileSchema,
+    bodyExample: { firstName: "Ana", phoneCountryCode: "+591", phoneNumber: "71234567", city: "Cochabamba" },
+    response: { description: "Profile updated", data: ref("User"), extra: { token: { type: "string" } } },
+  },
+  {
+    method: "post", path: "/user/me/terms", tag: "Users", summary: "Accept the current terms and privacy policy", access: "user",
+    description: "For accounts created before the terms existed, or when the texts changed (`terms: false` in the access token). Returns a new access token.",
+    body: AcceptTermsSchema,
+    bodyExample: { acceptTerms: true },
+    response: { description: "Terms accepted", data: { type: "object", properties: { token: { type: "string" }, version: { type: "string" } } } },
+  },
+  {
+    method: "post", path: "/user/me/email", tag: "Users", summary: "Ask to change my email", access: "user",
+    description: "Needs the current password. The new address receives a single-use link; until it is opened the old email keeps working. `403` wrong password, `409` email in use, `429` too many wrong attempts.",
+    body: ChangeEmailSchema,
+    bodyExample: { newEmail: "ana.nueva@example.com", password: "Secreto#123" },
+    response: { description: "Confirmation email sent" },
+    errors: [403, 409, 429],
+  },
+  {
+    method: "post", path: "/user/me/email/confirm", tag: "Users", summary: "Confirm the new email", access: "user",
+    description: "Single use; the token comes from the email link and expires (60 minutes by default).",
+    body: ConfirmEmailSchema,
+    bodyExample: { token: "3f9a...c2" },
+    response: { description: "Email updated", data: ref("User"), extra: { token: { type: "string" } } },
+    errors: [409],
+  },
+  {
+    method: "delete", path: "/user/me", tag: "Users", summary: "Delete my account", access: "user",
+    description: "Anonymizes the account: orders and reviews stay for the stores' history without personal data, and the email cannot log in again. A seller must first have no pending orders and no products on sale (`400` lists what is missing). `403` wrong password, `429` too many wrong attempts.",
+    body: DeleteAccountSchema,
+    bodyExample: { password: "Secreto#123" },
+    response: { description: "Account deleted" },
+    errors: [403, 429],
   },
   {
     method: "get", path: "/user", tag: "Users", summary: "List users", access: "admin",
@@ -477,5 +603,60 @@ export const endpoints: Endpoint[] = [
     description: "Idempotent. A notification of another user answers 404.",
     response: { description: "The notification", data: ref("Notification") },
     errors: [400, 404],
+  },
+
+  // Admin (SPEC 20)
+  {
+    method: "get", path: "/admin/users", tag: "Admin", summary: "List users", access: "admin",
+    query: ListUsersQuerySchema,
+    response: { description: "A page of users, newest first", data: ref("AdminUserPage") },
+    errors: [400],
+  },
+  {
+    method: "get", path: "/admin/users/:id", tag: "Admin", summary: "User detail", access: "admin",
+    params: { id: "uuid" },
+    response: { description: "The user with their seller profile and counts", data: ref("AdminUser") },
+    errors: [404],
+  },
+  {
+    method: "patch", path: "/admin/users/:id/status", tag: "Admin", summary: "Suspend or reactivate an account", access: "admin",
+    description:
+      "A suspended account cannot sign in or refresh its token, and its open session stops working at once. " +
+      "An admin cannot suspend themselves or the last active admin (409). The reason is required and logged.",
+    params: { id: "uuid" },
+    body: UserStatusSchema,
+    bodyExample: { status: "suspended", reason: "Publicó estafas repetidas" },
+    response: { description: "The updated user", data: ref("AdminUser") },
+    errors: [400, 404, 409],
+  },
+  {
+    method: "get", path: "/admin/products", tag: "Admin", summary: "List all products, hidden or not", access: "admin",
+    query: ListProductsQuerySchema,
+    response: { description: "A page of products, newest first", data: ref("AdminProductPage") },
+    errors: [400],
+  },
+  {
+    method: "patch", path: "/admin/products/:id/visibility", tag: "Admin", summary: "Hide or show a product", access: "admin",
+    description:
+      "A hidden product leaves the catalog, the search, the public detail and the assistant, but it is kept. " +
+      "The seller still sees it with the reason and gets a notification.",
+    body: ProductVisibilitySchema,
+    bodyExample: { hidden: true, reason: "Imagen inapropiada" },
+    response: { description: "The updated product", data: ref("AdminProduct") },
+    errors: [400, 404, 409],
+  },
+  {
+    method: "delete", path: "/admin/reviews/:id", tag: "Admin", summary: "Delete a review", access: "admin",
+    description: "The product rating is computed from its reviews, so the average updates by itself.",
+    body: DeleteReviewSchema,
+    bodyExample: { reason: "Lenguaje abusivo" },
+    response: { description: "The deleted review", data: { type: "object", properties: { id: { type: "integer" }, productId: { type: "integer" } } } },
+    errors: [400, 404],
+  },
+  {
+    method: "get", path: "/admin/audit", tag: "Admin", summary: "Audit log of admin actions", access: "admin",
+    query: AuditQuerySchema,
+    response: { description: "A page of actions, newest first", data: ref("AdminAuditPage") },
+    errors: [400],
   },
 ];

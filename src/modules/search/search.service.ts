@@ -4,6 +4,7 @@ import { ENV } from "../../config/env.config";
 import { embedQuery, embeddingsAvailable, toVectorLiteral } from "../../tools/embeddings.tool";
 import { fuseRankings } from "./fuseRankings";
 import { SearchQuery } from "./schemas/searchQuery.schema";
+import { withRatings } from "../reviews/ratings";
 
 export type SearchMode = "hybrid" | "text";
 
@@ -16,7 +17,7 @@ export interface SearchResults {
 const CANDIDATES = 50;
 
 function filters(query: SearchQuery): Prisma.Sql {
-  const parts: Prisma.Sql[] = [];
+  const parts: Prisma.Sql[] = [Prisma.sql`p."hidden" = false`];
   if (!query.includeOutOfStock) parts.push(Prisma.sql`p."stock" > 0`);
   if (query.category) parts.push(Prisma.sql`p."category" = ${query.category}::"Category"`);
   return parts.length ? Prisma.sql`AND ${Prisma.join(parts, " AND ")}` : Prisma.empty;
@@ -76,10 +77,11 @@ export async function searchProductsService(query: SearchQuery): Promise<SearchR
   const fused = fuseRankings(lists).slice(0, query.limit);
   if (fused.length === 0) return { mode, items: [] };
 
-  const products = await prisma.product.findMany({ where: { id: { in: fused.map((f) => f.id) } } });
+  const products = await prisma.product.findMany({ where: { id: { in: fused.map((f) => f.id) }, hidden: false } });
   const byId = new Map(products.map((p) => [p.id, p]));
+  const rated = new Map((await withRatings(products)).map((p) => [p.id, p]));
   const items = fused
     .filter((f) => byId.has(f.id))
-    .map((f) => ({ ...byId.get(f.id)!, score: f.score }));
+    .map((f) => ({ ...rated.get(f.id)!, score: f.score }));
   return { mode, items };
 }

@@ -15,10 +15,11 @@ export const searchProducts = async (req: Request, res: Response) => {
       });
     }
 
+    // A session is limited per user as before; a visitor per IP, with a stricter limit
     const userId = req.user?.sub as string | undefined;
-    if (!userId) return res.status(401).send({ message: "Unauthorized", status: 401, ok: false });
-
-    const limit = await checkSearchRateLimit(userId);
+    const limit = userId
+      ? await checkSearchRateLimit(userId)
+      : await checkSearchRateLimit(`ip:${req.ip ?? "unknown"}`, ENV.SEARCH_RATE_LIMIT_PER_MIN_IP);
     if (!limit.allowed) {
       res.setHeader("Retry-After", String(limit.retryAfter));
       return res.status(429).send({ message: "Too many searches, try again later", status: 429, ok: false });

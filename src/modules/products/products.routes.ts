@@ -8,7 +8,7 @@ import {
   listSellerProducts,
 } from "./products.controller";
 import { searchProducts } from "../search/search.controller";
-import { validateSesionUser } from "../../middleware/userSesion.middleware";
+import { optionalSesionUser, validateSesionUser } from "../../middleware/userSesion.middleware";
 import {
   requiresActiveSeller,
   requiresSeller,
@@ -19,8 +19,8 @@ const productRouter = Router();
 // Public — list all products with optional filters
 productRouter.get("/", readProduct);
 
-// Authenticated — hybrid (vector + text) catalog search; before /:id so "search" is not read as an id
-productRouter.get("/search", validateSesionUser, searchProducts);
+// Public — hybrid (vector + text) catalog search; limited per user, or per IP for visitors. Before /:id so "search" is not read as an id
+productRouter.get("/search", optionalSesionUser, searchProducts);
 
 // Seller — list their own products (must come before /:id)
 productRouter.get(
@@ -31,7 +31,7 @@ productRouter.get(
 );
 
 // Public — get a single product by id
-productRouter.get("/:id", getProductById);
+productRouter.get("/:id", optionalSesionUser, getProductById);
 
 // Seller — create product
 productRouter.post(

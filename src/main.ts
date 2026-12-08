@@ -5,9 +5,11 @@ import router from "./config/server.routes";
 import { prisma } from "./config/prisma";
 import { ENV } from "./config/env.config";
 import http from "http";
+import path from "path";
 import { initSocket } from "./config/socket";
 import { initMailWorker } from "./tools/mail.tool";
 import { initEmbeddingsWorker } from "./tools/embeddingQueue.tool";
+import { startUploadCleanup } from "./modules/uploads/uploads.service";
 
 async function init() {
     try {
@@ -16,6 +18,12 @@ async function init() {
 
         const PORT = ENV.PORT || 3000;
         const app = express();
+
+        // Behind a reverse proxy req.ip is the proxy unless it is trusted (rate limits by IP need the visitor)
+        if (ENV.TRUST_PROXY) {
+            const hops = Number(ENV.TRUST_PROXY);
+            app.set("trust proxy", Number.isInteger(hops) ? hops : ENV.TRUST_PROXY === "true");
+        }
 
         // CORS — allow configured origin(s) for browser clients
         app.use(cors({
@@ -26,6 +34,10 @@ async function init() {
         }));
 
         app.use(bodyParser.json());
+        // Local store (dev and tests): the files are served here; in production the bucket or its CDN serves them
+        if (ENV.STORAGE_DRIVER === "local") {
+            app.use("/uploads", express.static(path.resolve(ENV.LOCAL_UPLOADS_DIR), { maxAge: "365d", immutable: true, index: false }));
+        }
         app.use("/", router);
 
         const server = http.createServer(app);
@@ -34,6 +46,7 @@ async function init() {
         initMailWorker();
         console.log("Mail worker initialized");
         initEmbeddingsWorker();
+        startUploadCleanup();
 
         server.listen(PORT, () => {
             console.log(`Server running on port http://localhost:${PORT}`);

@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // In-memory stand-in for Redis so the real rotation logic is exercised
-const { store } = vi.hoisted(() => ({
+const { store, sets } = vi.hoisted(() => ({
   store: new Map<string, { value: string; ttl?: number }>(),
+  sets: new Map<string, Set<string>>(),
 }));
 
 vi.mock("ioredis", () => {
@@ -19,6 +20,20 @@ vi.mock("ioredis", () => {
       store.delete(key);
       return value;
     }
+    async sadd(key: string, member: string) {
+      if (!sets.has(key)) sets.set(key, new Set());
+      sets.get(key)!.add(member);
+      return 1;
+    }
+    async smembers(key: string) {
+      return [...(sets.get(key) ?? [])];
+    }
+    async srem(key: string, member: string) {
+      return sets.get(key)?.delete(member) ? 1 : 0;
+    }
+    async expire() {
+      return 1;
+    }
     async del(...keys: string[]) {
       let n = 0;
       for (const k of keys) if (store.delete(k)) n++;
@@ -32,10 +47,14 @@ import {
   issueRefreshToken,
   rotateRefreshToken,
   revokeRefreshToken,
+  revokeUserSessions,
 } from "../tools/refreshToken.tool";
 import { ENV } from "../config/env.config";
 
-beforeEach(() => store.clear());
+beforeEach(() => {
+  store.clear();
+  sets.clear();
+});
 
 describe("issueRefreshToken", () => {
   it("returns an opaque 256-bit hex token", async () => {
@@ -151,5 +170,37 @@ describe("revokeRefreshToken", () => {
 
   it("does not throw for an unknown token", async () => {
     await expect(revokeRefreshToken("0".repeat(64))).resolves.toBeUndefined();
+  });
+});
+
+describe("revokeUserSessions", () => {
+  it("closes every session of the user", async () => {
+    const a = await issueRefreshToken("u1");
+    const b = await issueRefreshToken("u1");
+
+    await revokeUserSessions("u1");
+
+    expect((await rotateRefreshToken(a)).ok).toBe(false);
+    expect((await rotateRefreshToken(b)).ok).toBe(false);
+  });
+
+  it("keeps the session of the token it is told to keep, even after it rotated", async () => {
+    const mine = await issueRefreshToken("u1");
+    const other = await issueRefreshToken("u1");
+    const rotated = await rotateRefreshToken(mine);
+    if (!rotated.ok) throw new Error("rotation failed");
+
+    await revokeUserSessions("u1", rotated.token);
+
+    expect((await rotateRefreshToken(other)).ok).toBe(false);
+    expect((await rotateRefreshToken(rotated.token)).ok).toBe(true);
+  });
+
+  it("does not touch the sessions of other users", async () => {
+    const bob = await issueRefreshToken("u2");
+
+    await revokeUserSessions("u1");
+
+    expect((await rotateRefreshToken(bob)).ok).toBe(true);
   });
 });

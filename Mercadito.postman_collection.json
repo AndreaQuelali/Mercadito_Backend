@@ -68,7 +68,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"firstName\": \"Ana\",\n  \"lastName\": \"Quispe\",\n  \"email\": \"ana@example.com\",\n  \"password\": \"Secreto#123\",\n  \"phoneNumber\": \"71234567\",\n  \"phoneCountryCode\": \"+591\",\n  \"country\": \"Bolivia\",\n  \"city\": \"La Paz\"\n}",
+              "raw": "{\n  \"firstName\": \"Ana\",\n  \"lastName\": \"Quispe\",\n  \"email\": \"ana@example.com\",\n  \"password\": \"Secreto#123\",\n  \"phoneNumber\": \"71234567\",\n  \"phoneCountryCode\": \"+591\",\n  \"country\": \"Bolivia\",\n  \"city\": \"La Paz\",\n  \"acceptTerms\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -259,6 +259,39 @@
             "auth": {
               "type": "noauth"
             }
+          }
+        },
+        {
+          "name": "Change my password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"Secreto#123\",\n  \"newPassword\": \"NuevoSecreto#456\",\n  \"refreshToken\": \"{{REFRESH_TOKEN}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{API_URL}}/auth/password/change",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "auth",
+                "password",
+                "change"
+              ]
+            },
+            "description": "Needs the current password (`403` if wrong, `429` after too many wrong attempts). Closes every other session; send this device's `refreshToken` to keep it open."
           }
         },
         {
@@ -482,7 +515,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{API_URL}}/seller/sales?from=&to=",
+              "raw": "{{API_URL}}/seller/sales?from=&to=&tz=",
               "host": [
                 "{{API_URL}}"
               ],
@@ -502,10 +535,16 @@
                   "value": "",
                   "disabled": true,
                   "description": "End of the range, inclusive. A plain date includes that whole day (default: no upper bound)"
+                },
+                {
+                  "key": "tz",
+                  "value": "",
+                  "disabled": true,
+                  "description": "IANA time zone used to group the series by day (default: America/La_Paz)"
                 }
               ]
             },
-            "description": "Revenue and units come from the seller's own items in orders that are `paid`, `confirmed`, `shipped` or `delivered`; `pending` and `cancelled` orders are not sales (they still show in `ordersByStatus`). The range filters by the creation date of the order. Without filters it covers all time."
+            "description": "Revenue and units come from the seller's own items in orders that are `paid`, `confirmed`, `shipped` or `delivered`; `pending` and `cancelled` orders are not sales (they still show in `ordersByStatus`). The range filters by the creation date of the order. Without filters it covers all time. `series` groups the revenue by day, week or month (by range length) in the time zone `tz`, and `previous` holds the totals of the period right before a from/to range."
           }
         },
         {
@@ -673,7 +712,10 @@
                 }
               ]
             },
-            "description": "Hybrid search: a vector ranking (Voyage embeddings in pgvector, only candidates above a minimum similarity) and a Spanish full-text ranking, merged with Reciprocal Rank Fusion. When embeddings are unavailable it answers with text results only and `mode: \"text\"`. Products without stock are excluded unless `includeOutOfStock=true`. Limited per user and minute: the 429 response carries a `Retry-After` header."
+            "description": "Hybrid search: a vector ranking (Voyage embeddings in pgvector, only candidates above a minimum similarity) and a Spanish full-text ranking, merged with Reciprocal Rank Fusion. When embeddings are unavailable it answers with text results only and `mode: \"text\"`. Products without stock are excluded unless `includeOutOfStock=true`. Open to visitors. Limited per user and minute with a session, and per IP and minute (stricter) without one: the 429 response carries a `Retry-After` header.",
+            "auth": {
+              "type": "noauth"
+            }
           }
         },
         {
@@ -1174,7 +1216,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{API_URL}}/review/product/:productId",
+              "raw": "{{API_URL}}/review/product/:productId?page=&limit=",
               "host": [
                 "{{API_URL}}"
               ],
@@ -1183,6 +1225,18 @@
                 "product",
                 ":productId"
               ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "",
+                  "disabled": true
+                }
+              ],
               "variable": [
                 {
                   "key": "productId",
@@ -1190,9 +1244,114 @@
                 }
               ]
             },
+            "description": "Paginated, newest first, with the average and the number of reviews. Reviewers appear as first name plus the initial of the last name.",
             "auth": {
               "type": "noauth"
             }
+          }
+        },
+        {
+          "name": "Can I review this product, and what did I write",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{API_URL}}/review/product/:productId/mine",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "review",
+                "product",
+                ":productId",
+                "mine"
+              ],
+              "variable": [
+                {
+                  "key": "productId",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delivered products I have not reviewed yet",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{API_URL}}/review/pending",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "review",
+                "pending"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Edit my review",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rating\": 4,\n  \"comment\": \"Mejoró con los días\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{API_URL}}/review/:id",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "review",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Only the author. At least one of rating or comment."
+          }
+        },
+        {
+          "name": "Delete my review",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{API_URL}}/review/:id",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "review",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Only the author. The product average is recalculated because it is never stored."
           }
         },
         {
@@ -1229,6 +1388,68 @@
       ]
     },
     {
+      "name": "Uploads",
+      "item": [
+        {
+          "name": "Upload an image",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{API_URL}}/upload/image",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "upload",
+                "image"
+              ]
+            },
+            "description": "Multipart field `file`: JPG, PNG or WebP up to 5 MB. The real type is checked from the bytes, the orientation is fixed, location and device metadata are removed and the image is re-encoded to WebP (up to 1600 px, plus a 400 px thumbnail). Use the returned `url` as the product image, store avatar or payment QR. An upload that nothing uses is deleted after 24 hours. Limited per user and minute: the 429 response carries a `Retry-After` header."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Contact",
+      "item": [
+        {
+          "name": "Send a message to the team",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Ana Quispe\",\n  \"email\": \"ana@example.com\",\n  \"subject\": \"No puedo subir mi foto\",\n  \"message\": \"Me sale un error al subir la foto de mi producto.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{API_URL}}/contact",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "contact"
+              ]
+            },
+            "description": "Mails the message to the team (it is not stored). Limited per IP and hour: `429` with `Retry-After`.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "Users",
       "item": [
         {
@@ -1246,6 +1467,170 @@
                 "profile"
               ]
             }
+          }
+        },
+        {
+          "name": "Edit my personal data",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Ana\",\n  \"phoneCountryCode\": \"+591\",\n  \"phoneNumber\": \"71234567\",\n  \"city\": \"Cochabamba\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{API_URL}}/user/me",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "user",
+                "me"
+              ]
+            },
+            "description": "Only the fields sent change; the response carries a new access token whose `name` claim is up to date."
+          }
+        },
+        {
+          "name": "Delete my account",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"Secreto#123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{API_URL}}/user/me",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "user",
+                "me"
+              ]
+            },
+            "description": "Anonymizes the account: orders and reviews stay for the stores' history without personal data, and the email cannot log in again. A seller must first have no pending orders and no products on sale (`400` lists what is missing). `403` wrong password, `429` too many wrong attempts."
+          }
+        },
+        {
+          "name": "Accept the current terms and privacy policy",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"acceptTerms\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{API_URL}}/user/me/terms",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "user",
+                "me",
+                "terms"
+              ]
+            },
+            "description": "For accounts created before the terms existed, or when the texts changed (`terms: false` in the access token). Returns a new access token."
+          }
+        },
+        {
+          "name": "Ask to change my email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"newEmail\": \"ana.nueva@example.com\",\n  \"password\": \"Secreto#123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{API_URL}}/user/me/email",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "user",
+                "me",
+                "email"
+              ]
+            },
+            "description": "Needs the current password. The new address receives a single-use link; until it is opened the old email keeps working. `403` wrong password, `409` email in use, `429` too many wrong attempts."
+          }
+        },
+        {
+          "name": "Confirm the new email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"3f9a...c2\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{API_URL}}/user/me/email/confirm",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "user",
+                "me",
+                "email",
+                "confirm"
+              ]
+            },
+            "description": "Single use; the token comes from the email link and expires (60 minutes by default)."
           }
         },
         {
@@ -1593,6 +1978,266 @@
               ]
             },
             "description": "Idempotent. A notification of another user answers 404."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin",
+      "item": [
+        {
+          "name": "List users",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{API_URL}}/admin/users?q=&role=&status=&page=",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "admin",
+                "users"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Searches first name, last name and email"
+                },
+                {
+                  "key": "role",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Page, starting at 1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "User detail",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{API_URL}}/admin/users/:id",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "admin",
+                "users",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "00000000-0000-0000-0000-000000000000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Suspend or reactivate an account",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"suspended\",\n  \"reason\": \"Publicó estafas repetidas\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{API_URL}}/admin/users/:id/status",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "admin",
+                "users",
+                ":id",
+                "status"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "00000000-0000-0000-0000-000000000000"
+                }
+              ]
+            },
+            "description": "A suspended account cannot sign in or refresh its token, and its open session stops working at once. An admin cannot suspend themselves or the last active admin (409). The reason is required and logged."
+          }
+        },
+        {
+          "name": "List all products, hidden or not",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{API_URL}}/admin/products?q=&sellerId=&category=&hidden=&page=",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "admin",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Searches the product name"
+                },
+                {
+                  "key": "sellerId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "category",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "hidden",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Page, starting at 1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Hide or show a product",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"hidden\": true,\n  \"reason\": \"Imagen inapropiada\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{API_URL}}/admin/products/:id/visibility",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "admin",
+                "products",
+                ":id",
+                "visibility"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "A hidden product leaves the catalog, the search, the public detail and the assistant, but it is kept. The seller still sees it with the reason and gets a notification."
+          }
+        },
+        {
+          "name": "Delete a review",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Lenguaje abusivo\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{API_URL}}/admin/reviews/:id",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "admin",
+                "reviews",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "The product rating is computed from its reviews, so the average updates by itself."
+          }
+        },
+        {
+          "name": "Audit log of admin actions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{API_URL}}/admin/audit?page=",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "admin",
+                "audit"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Page, starting at 1"
+                }
+              ]
+            }
           }
         }
       ]

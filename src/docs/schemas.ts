@@ -54,6 +54,7 @@ export const componentSchemas: Record<string, JsonSchema> = {
       country: { type: "string" },
       city: { type: "string" },
       email: { type: "string" },
+      pendingEmail: nullable({ type: "string", description: "New email waiting for its confirmation link" }),
       role: { type: "string", enum: Object.values(UserRole) },
       createdAt: dateTime,
       updatedAt: dateTime,
@@ -89,6 +90,10 @@ export const componentSchemas: Record<string, JsonSchema> = {
       description: { type: "string" },
       image: { type: "string", format: "uri" },
       sellerId: { type: "string", format: "uuid" },
+      ratingAverage: nullable({ type: "number", minimum: 1, maximum: 5, description: "Average of the reviews with one decimal; null without reviews. Computed, never stored" }),
+      ratingCount: { type: "integer", description: "Number of reviews" },
+      hidden: { type: "boolean", description: "Hidden by an admin: not public. Only the owner and admins can read it" },
+      hiddenReason: nullable({ type: "string", description: "Why an admin hid it" }),
       createdAt: dateTime,
       updatedAt: dateTime,
     },
@@ -263,6 +268,47 @@ export const componentSchemas: Record<string, JsonSchema> = {
       updatedAt: dateTime,
     },
   },
+  UploadedImage: {
+    type: "object",
+    properties: {
+      id: { type: "string", format: "uuid" },
+      url: { type: "string", format: "uri", description: "Full image, WebP, at most 1600 px" },
+      thumbUrl: { type: "string", format: "uri", description: "Thumbnail, WebP, at most 400 px" },
+    },
+  },
+  PublicReview: {
+    type: "object",
+    properties: {
+      id: { type: "integer" },
+      rating: { type: "integer", minimum: 1, maximum: 5 },
+      comment: nullable({ type: "string" }),
+      createdAt: dateTime,
+      updatedAt: dateTime,
+      user: {
+        type: "object",
+        description: "First name and the initial of the last name only",
+        properties: { firstName: { type: "string" }, lastName: { type: "string", example: "Q." } },
+      },
+    },
+  },
+  ReviewPage: {
+    type: "object",
+    properties: {
+      items: { type: "array", items: ref("PublicReview") },
+      page: { type: "integer" },
+      limit: { type: "integer" },
+      total: { type: "integer", description: "Reviews of the product" },
+      count: { type: "integer", description: "Same as total" },
+      average: nullable({ type: "number", description: "Average rating with one decimal; null without reviews" }),
+    },
+  },
+  ReviewStatus: {
+    type: "object",
+    properties: {
+      canReview: { type: "boolean", description: "True when the user has the product in a delivered order and has not reviewed it" },
+      review: nullable(ref("PublicReview")),
+    },
+  },
   NotificationSettings: {
     type: "object",
     required: ["preferences", "lowStockThreshold"],
@@ -282,6 +328,69 @@ export const componentSchemas: Record<string, JsonSchema> = {
       },
     },
   },
+  AdminUser: {
+    type: "object",
+    properties: {
+      id: { type: "string", format: "uuid" },
+      firstName: { type: "string" },
+      lastName: { type: "string" },
+      email: { type: "string", format: "email" },
+      role: { type: "string", enum: ["user", "admin"] },
+      status: { type: "string", enum: ["active", "suspended"] },
+      suspendedReason: nullable({ type: "string" }),
+      createdAt: dateTime,
+      seller: nullable({ type: "object", properties: { id: { type: "string" }, businessName: { type: "string" }, status: { type: "string" } } }),
+      ordersCount: { type: "integer", description: "Only in the detail" },
+      reviewsCount: { type: "integer", description: "Only in the detail" },
+    },
+  },
+  AdminUserPage: {
+    type: "object",
+    properties: { items: { type: "array", items: ref("AdminUser") }, page: { type: "integer" }, pageSize: { type: "integer" }, total: { type: "integer" } },
+  },
+  AdminProduct: {
+    type: "object",
+    properties: {
+      id: { type: "integer" },
+      name: { type: "string" },
+      price: decimal,
+      stock: { type: "integer" },
+      category: { type: "string", enum: Object.values(Category) },
+      image: { type: "string" },
+      hidden: { type: "boolean" },
+      hiddenReason: nullable({ type: "string" }),
+      createdAt: dateTime,
+      seller: { type: "object", properties: { id: { type: "string" }, businessName: { type: "string" } } },
+    },
+  },
+  AdminProductPage: {
+    type: "object",
+    properties: { items: { type: "array", items: ref("AdminProduct") }, page: { type: "integer" }, pageSize: { type: "integer" }, total: { type: "integer" } },
+  },
+  AdminAuditPage: {
+    type: "object",
+    properties: {
+      items: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            id: { type: "integer" },
+            adminId: { type: "string" },
+            admin: nullable({ type: "object", properties: { name: { type: "string" }, email: { type: "string" } } }),
+            action: { type: "string", enum: ["user:suspend", "user:reactivate", "product:hide", "product:show", "review:delete"] },
+            targetType: { type: "string" },
+            targetId: { type: "string" },
+            reason: nullable({ type: "string" }),
+            createdAt: dateTime,
+          },
+        },
+      },
+      page: { type: "integer" },
+      pageSize: { type: "integer" },
+      total: { type: "integer" },
+    },
+  },
   SalesSummary: {
     type: "object",
     properties: {
@@ -297,6 +406,29 @@ export const componentSchemas: Record<string, JsonSchema> = {
         description: "Distinct orders that contain the seller's products, by status (all statuses are present)",
         properties: Object.fromEntries(Object.values(OrderStatus).map((s) => [s, { type: "integer" }])),
       },
+      series: {
+        type: "object",
+        description: "Revenue over time, in the seller's time zone, with empty buckets filled with zeros",
+        properties: {
+          bucket: { type: "string", enum: ["day", "week", "month"], description: "Up to 31 days: day; up to 120: week; longer: month" },
+          points: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                start: { type: "string", format: "date", description: "First day of the bucket (local date)" },
+                total: decimal,
+                orders: { type: "integer" },
+              },
+            },
+          },
+        },
+      },
+      previous: nullable({
+        type: "object",
+        description: "Totals of the period right before the range, same duration. null without a full from/to range",
+        properties: { total: decimal, ordersCount: { type: "integer" }, unitsSold: { type: "integer" } },
+      }),
       topProducts: {
         type: "array",
         maxItems: 5,
@@ -330,7 +462,8 @@ export const componentSchemas: Record<string, JsonSchema> = {
     properties: {
       items: { type: "array", items: ref("Notification") },
       total: { type: "integer", description: "Matches for the current filter" },
-      unread: { type: "integer", description: "Unread notifications of the user" },
+      unread: { type: "integer", description: "Unread notifications of the user (all pages)" },
+      unreadCount: { type: "integer", description: "Same as unread" },
       page: { type: "integer" },
       limit: { type: "integer" },
     },
