@@ -519,10 +519,11 @@ Todos se emiten a la sala personal `user:<id>` y además se guardan en el histor
 
 | Evento | Destinatario | Cuándo | Payload |
 |---|---|---|---|
-| `order:status` | Comprador y vendedores del pedido | Un pedido pasa a `confirmed` | `{ orderId, status }` |
-| `order:new` | Cada vendedor involucrado | Checkout exitoso (solo sus ítems) | `{ orderId, items: [{ productId, name, quantity }] }` |
+| `order:status` | Comprador y vendedores del pedido | Cada cambio de estado del pedido | `{ orderId, status, reason?, audience? }` (`audience`: `buyer` o `seller`, a quién va dirigido) |
+| `order:new` | Cada vendedor involucrado | Checkout exitoso (solo sus ítems) | `{ orderId, buyerName?, items: [{ productId, name, quantity }] }` |
 | `stock:low` | Vendedor del producto | Tras una venta, el stock queda ≤ `LOW_STOCK_THRESHOLD` (incluye `0`) | `{ productId, name, stock, threshold }` |
 | `review:new` | Vendedor del producto | Se crea una reseña | `{ productId, name, rating }` |
+| `notifications:read` | El mismo usuario (otras pestañas) | Marca una o todas como leídas | `{ id }` o `{ all: true }` (no se guarda en el historial) |
 
 Las notificaciones son *best-effort*: si el socket no está inicializado o falla el guardado del historial, el flujo de negocio (checkout, reseña) no se interrumpe.
 
@@ -536,7 +537,7 @@ Historial persistente de los eventos anteriores. Todas las rutas requieren JWT y
 | `PATCH` | `/notification/read-all` | Marcar todas como leídas |
 | `PATCH` | `/notification/:id/read` | Marcar una como leída (`404` si no es del usuario) |
 
-La respuesta de `GET /notification` incluye `data: { items, total, unread, page, limit }`.
+La respuesta de `GET /notification` incluye `data: { items, total, unread, unreadCount, page, limit }`: `unread` y `unreadCount` son el total de avisos sin leer del usuario (todas las páginas), no solo los de la página.
 
 ---
 

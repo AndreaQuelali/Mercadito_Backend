@@ -374,7 +374,8 @@ export const componentSchemas: Record<string, JsonSchema> = {
     properties: {
       items: { type: "array", items: ref("Notification") },
       total: { type: "integer", description: "Matches for the current filter" },
-      unread: { type: "integer", description: "Unread notifications of the user" },
+      unread: { type: "integer", description: "Unread notifications of the user (all pages)" },
+      unreadCount: { type: "integer", description: "Same as unread" },
       page: { type: "integer" },
       limit: { type: "integer" },
     },

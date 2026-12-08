@@ -63,8 +63,33 @@ export async function notifyUser(
   }
 }
 
-export async function notifyOrderStatus(userId: string, orderId: number, status: string, reason?: string) {
-  await notifyUser(userId, "order:status", { orderId, status, ...(reason ? { reason } : {}) });
+/** `audience` tells the center where the link goes: the buyer's orders or the seller's panel */
+export async function notifyOrderStatus(
+  userId: string,
+  orderId: number,
+  status: string,
+  reason?: string,
+  audience?: "buyer" | "seller"
+) {
+  await notifyUser(userId, "order:status", {
+    orderId,
+    status,
+    ...(reason ? { reason } : {}),
+    ...(audience ? { audience } : {}),
+  });
+}
+
+/** First name of the buyer, for "New order #12 from Ana". Best-effort: undefined if unknown */
+async function buyerFirstName(orderId: number): Promise<string | undefined> {
+  try {
+    const order = await prisma.order.findUnique({
+      where: { id: orderId },
+      select: { user: { select: { firstName: true } } },
+    });
+    return order?.user?.firstName || undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Payment events of an order: the seller hears about proofs, the buyer about the verdict. */
@@ -90,9 +115,11 @@ export async function notifyOrderCreated(
   }
 
   const threshold = ENV.LOW_STOCK_THRESHOLD;
+  const buyerName = bySeller.size > 0 ? await buyerFirstName(orderId) : undefined;
   for (const [sellerUserId, lines] of bySeller) {
     await notifyUser(sellerUserId, "order:new", {
       orderId,
+      ...(buyerName ? { buyerName } : {}),
       ...(fulfillment ? { fulfillment } : {}),
       items: lines.map((l) => ({ productId: l.productId, name: l.name, quantity: l.quantity })),
     });

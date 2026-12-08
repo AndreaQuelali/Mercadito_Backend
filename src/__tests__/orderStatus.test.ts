@@ -132,7 +132,7 @@ describe("updateOrderStatusService", () => {
       { orderId: 7, actorId: "seller-user-1", actorRole: "seller", from: "pending", to: "confirmed", reason: null, forced: false },
     ]);
     expect(sendOrderConfirmedEmail).toHaveBeenCalledWith("buyer@test.com", 7, "pickup");
-    expect(notifyOrderStatus).toHaveBeenCalledWith("buyer-1", 7, "confirmed", undefined);
+    expect(notifyOrderStatus).toHaveBeenCalledWith("buyer-1", 7, "confirmed", undefined, "buyer");
     expect(notifyOrderStatus).toHaveBeenCalledTimes(1); // the seller acted: no need to tell them
   });
 
@@ -142,7 +142,7 @@ describe("updateOrderStatusService", () => {
     await seller("shipped");
 
     expect(sendOrderStatusEmail).toHaveBeenCalledWith("buyer@test.com", 7, "shipped", undefined);
-    expect(notifyOrderStatus).toHaveBeenCalledWith("buyer-1", 7, "shipped", undefined);
+    expect(notifyOrderStatus).toHaveBeenCalledWith("buyer-1", 7, "shipped", undefined, "buyer");
   });
 
   it("refuses a step that is not allowed with 409 and changes nothing", async () => {
@@ -178,7 +178,7 @@ describe("updateOrderStatusService", () => {
     expect(world.state.products).toEqual({ 1: { stock: 10 }, 2: { stock: 5 } });
     expect(world.state.events[0]).toMatchObject({ to: "cancelled", reason: "Se agotó el producto" });
     expect(sendOrderStatusEmail).toHaveBeenCalledWith("buyer@test.com", 7, "cancelled", "Se agotó el producto");
-    expect(notifyOrderStatus).toHaveBeenCalledWith("buyer-1", 7, "cancelled", "Se agotó el producto");
+    expect(notifyOrderStatus).toHaveBeenCalledWith("buyer-1", 7, "cancelled", "Se agotó el producto", "buyer");
   });
 
   it("forbids a seller of another stand and writes nothing", async () => {
