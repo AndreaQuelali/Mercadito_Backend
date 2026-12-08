@@ -102,7 +102,7 @@ describe("readProductService — filters", () => {
     const result = await readProductService();
 
     expect(result.ok).toBe(true);
-    expect(db.product.findMany.mock.calls[0][0].where).toEqual({});
+    expect(db.product.findMany.mock.calls[0][0].where).toEqual({ hidden: false });
   });
 
   it("builds name, category and price range filters", async () => {
@@ -116,6 +116,7 @@ describe("readProductService — filters", () => {
     } as any);
 
     expect(db.product.findMany.mock.calls[0][0].where).toEqual({
+      hidden: false,
       name: { contains: "tom", mode: "insensitive" },
       category: "verduras",
       price: { gte: 2, lte: 10 },

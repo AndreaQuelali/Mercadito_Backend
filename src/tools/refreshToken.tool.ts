@@ -124,3 +124,20 @@ export async function revokeRefreshToken(token: string): Promise<void> {
   const usedFamily = await r.get(USED_PREFIX + h);
   if (usedFamily) await revokeFamily(usedFamily);
 }
+
+const SUSPENDED_PREFIX = "suspended:";
+/** Longer than an access token lives, so a suspended user's open session stops working at once */
+const SUSPENDED_TTL_SECONDS = 24 * 60 * 60;
+
+/** Flags the account as suspended so open access tokens are refused right away (SPEC 20) */
+export async function markSuspended(userId: string): Promise<void> {
+  await getRedis().set(SUSPENDED_PREFIX + userId, "1", "EX", SUSPENDED_TTL_SECONDS);
+}
+
+export async function clearSuspended(userId: string): Promise<void> {
+  await getRedis().del(SUSPENDED_PREFIX + userId);
+}
+
+export async function isSuspended(userId: string): Promise<boolean> {
+  return (await getRedis().exists(SUSPENDED_PREFIX + userId)) === 1;
+}

@@ -71,6 +71,9 @@ export const loginService = async (
     if (!isValid) {
       return { ok: false, message: "Invalid credentials" };
     }
+    if (user.status === "suspended") {
+      return { ok: false, status: 403, message: "Account suspended" };
+    }
 
     const token = signAccessToken(user);
     const refreshToken = await issueRefreshToken(user.id);
@@ -105,7 +108,7 @@ export const refreshService = async (
       where: { id: rotated.userId },
       include: { seller: { select: { id: true } } },
     });
-    if (!user) {
+    if (!user || user.status === "suspended") {
       await revokeRefreshToken(rotated.token);
       return { ok: false, status: 401, message: INVALID_REFRESH };
     }

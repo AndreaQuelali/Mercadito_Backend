@@ -60,7 +60,7 @@ export async function addToCartService(
     const product = await prisma.product.findUnique({
       where: { id: productId },
     });
-    if (!product) return { ok: false, message: "Product not found" };
+    if (!product || product.hidden) return { ok: false, message: "Product not found" };
 
     // Validate stock before adding to cart
     if (product.stock < quantity) {
@@ -213,7 +213,7 @@ export async function checkoutService(
             seller: { select: { userId: true, businessName: true, acceptsCash: true, acceptsQr: true } },
           },
         });
-        if (!product)
+        if (!product || product.hidden)
           return { ok: false, message: `Product ${item.productId} not found` } as IServiceResponse<any>;
         if (product.stock < item.quantity)
           return { ok: false, message: `Insufficient stock for product ${product.id}` } as IServiceResponse<any>;

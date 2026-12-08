@@ -30,14 +30,22 @@ export const createProductService = async (
   }
 };
 
+/** Who is looking: the owner and admins still see a hidden product, everyone else gets "not found" */
+export interface IProductViewer {
+  sellerId?: string | null;
+  role?: string;
+}
+
 export const getProductByIdService = async (
-  id: number
+  id: number,
+  viewer?: IProductViewer
 ): Promise<IServiceResponse<IProduct | null>> => {
   try {
     const product = await prisma.product.findUnique({
       where: { id: Number(id) },
     });
-    if (!product) {
+    const canSeeHidden = viewer?.role === "admin" || (!!viewer?.sellerId && viewer.sellerId === product?.sellerId);
+    if (!product || (product.hidden && !canSeeHidden)) {
       return { message: "Product not found", ok: false, data: null };
     }
     const [withRating] = await withRatings([product]);
@@ -68,7 +76,8 @@ export const readProductService = async (
   filter: IProductFilter = {}
 ): Promise<IServiceResponse<IProduct[]>> => {
   try {
-    const where: any = {};
+    // Hidden products (SPEC 20) never show in the public catalog
+    const where: any = { hidden: false };
 
     if (filter.name) {
       where.name = { contains: filter.name, mode: "insensitive" };

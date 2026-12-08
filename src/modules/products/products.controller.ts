@@ -50,7 +50,7 @@ export const getProductById = async (req: Request, res: Response) => {
     if (Number.isNaN(id)) {
       return res.status(400).send({ message: "Invalid product id", status: 400, ok: false });
     }
-    const result = await getProductByIdService(id);
+    const result = await getProductByIdService(id, { sellerId: req.user?.sellerId, role: req.user?.role });
     if (!result.ok) {
       return res.status(404).send({ message: result.message, status: 404, ok: false });
     }

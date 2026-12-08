@@ -515,7 +515,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{API_URL}}/seller/sales?from=&to=",
+              "raw": "{{API_URL}}/seller/sales?from=&to=&tz=",
               "host": [
                 "{{API_URL}}"
               ],
@@ -535,10 +535,16 @@
                   "value": "",
                   "disabled": true,
                   "description": "End of the range, inclusive. A plain date includes that whole day (default: no upper bound)"
+                },
+                {
+                  "key": "tz",
+                  "value": "",
+                  "disabled": true,
+                  "description": "IANA time zone used to group the series by day (default: America/La_Paz)"
                 }
               ]
             },
-            "description": "Revenue and units come from the seller's own items in orders that are `paid`, `confirmed`, `shipped` or `delivered`; `pending` and `cancelled` orders are not sales (they still show in `ordersByStatus`). The range filters by the creation date of the order. Without filters it covers all time."
+            "description": "Revenue and units come from the seller's own items in orders that are `paid`, `confirmed`, `shipped` or `delivered`; `pending` and `cancelled` orders are not sales (they still show in `ordersByStatus`). The range filters by the creation date of the order. Without filters it covers all time. `series` groups the revenue by day, week or month (by range length) in the time zone `tz`, and `previous` holds the totals of the period right before a from/to range."
           }
         },
         {
@@ -1972,6 +1978,266 @@
               ]
             },
             "description": "Idempotent. A notification of another user answers 404."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin",
+      "item": [
+        {
+          "name": "List users",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{API_URL}}/admin/users?q=&role=&status=&page=",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "admin",
+                "users"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Searches first name, last name and email"
+                },
+                {
+                  "key": "role",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Page, starting at 1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "User detail",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{API_URL}}/admin/users/:id",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "admin",
+                "users",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "00000000-0000-0000-0000-000000000000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Suspend or reactivate an account",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"suspended\",\n  \"reason\": \"Publicó estafas repetidas\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{API_URL}}/admin/users/:id/status",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "admin",
+                "users",
+                ":id",
+                "status"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "00000000-0000-0000-0000-000000000000"
+                }
+              ]
+            },
+            "description": "A suspended account cannot sign in or refresh its token, and its open session stops working at once. An admin cannot suspend themselves or the last active admin (409). The reason is required and logged."
+          }
+        },
+        {
+          "name": "List all products, hidden or not",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{API_URL}}/admin/products?q=&sellerId=&category=&hidden=&page=",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "admin",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Searches the product name"
+                },
+                {
+                  "key": "sellerId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "category",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "hidden",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Page, starting at 1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Hide or show a product",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"hidden\": true,\n  \"reason\": \"Imagen inapropiada\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{API_URL}}/admin/products/:id/visibility",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "admin",
+                "products",
+                ":id",
+                "visibility"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "A hidden product leaves the catalog, the search, the public detail and the assistant, but it is kept. The seller still sees it with the reason and gets a notification."
+          }
+        },
+        {
+          "name": "Delete a review",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Lenguaje abusivo\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{API_URL}}/admin/reviews/:id",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "admin",
+                "reviews",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "The product rating is computed from its reviews, so the average updates by itself."
+          }
+        },
+        {
+          "name": "Audit log of admin actions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{API_URL}}/admin/audit?page=",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "admin",
+                "audit"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Page, starting at 1"
+                }
+              ]
+            }
           }
         }
       ]
