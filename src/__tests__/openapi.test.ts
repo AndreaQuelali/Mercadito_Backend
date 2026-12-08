@@ -124,6 +124,7 @@ describe("OpenAPI document", () => {
       "GET /assistant/status",
       "GET /product",
       "GET /product/search",
+      "POST /contact",
       "GET /product/{id}",
       "GET /review/product/{productId}",
       "POST /auth/register",

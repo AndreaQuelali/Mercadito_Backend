@@ -52,6 +52,16 @@ model User {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
+  // Account (SPEC 18): a new email waits for its confirmation link; deletedAt marks an anonymized account
+  pendingEmail         String?
+  emailChangeTokenHash String?   @unique
+  emailChangeExpiresAt DateTime?
+  deletedAt            DateTime?
+
+  // Terms and privacy accepted at registration (SPEC 21); null = must accept at the next login
+  acceptedTermsAt      DateTime?
+  acceptedTermsVersion String?
+
   // Relations
   carts   Cart[]
   orders  Order[]

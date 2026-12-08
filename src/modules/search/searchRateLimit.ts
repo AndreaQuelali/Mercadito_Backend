@@ -30,14 +30,15 @@ const defaultStore = (): RateLimitStore => {
 export async function checkRateLimit(
   key: string,
   limit: number,
-  store: RateLimitStore = defaultStore()
+  store: RateLimitStore = defaultStore(),
+  windowSeconds: number = WINDOW_SECONDS
 ): Promise<RateLimitResult> {
   const count = await store.incr(key);
-  if (count === 1) await store.expire(key, WINDOW_SECONDS);
+  if (count === 1) await store.expire(key, windowSeconds);
   if (count <= limit) return { allowed: true, retryAfter: 0 };
   const ttl = await store.ttl(key);
-  if (ttl < 0) await store.expire(key, WINDOW_SECONDS); // a key without TTL would block forever
-  return { allowed: false, retryAfter: ttl > 0 ? ttl : WINDOW_SECONDS };
+  if (ttl < 0) await store.expire(key, windowSeconds); // a key without TTL would block forever
+  return { allowed: false, retryAfter: ttl > 0 ? ttl : windowSeconds };
 }
 
 /** Searches per user (or per `ip:<address>` for visitors) and minute */

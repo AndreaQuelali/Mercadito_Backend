@@ -19,4 +19,6 @@ export const RegisterSchema = z.object({
   country: z.string().max(100).optional(),
   city: z.string().max(100).optional(),
   role: z.any().optional(),
+  /** Must be true: the terms and the privacy policy were accepted (SPEC 21) */
+  acceptTerms: z.literal(true),
 });

@@ -201,6 +201,11 @@ Todas las variables disponibles están en `.env.example`. A continuación se des
 | `JWT_SECRET` | **Sí** | Secreto para firmar los JWT. Usar un valor aleatorio fuerte. |
 | `ACCESS_TOKEN_TTL` | No | Vida del access token, formato `jsonwebtoken` (default: `15m`) |
 | `REFRESH_TOKEN_TTL_SECONDS` | No | Vida de la sesión / refresh token en segundos (default: `604800`, 7 días) |
+| `PASSWORD_MAX_ATTEMPTS` | No | Intentos con contraseña actual incorrecta antes de un `429` por usuario (default: `5`) |
+| `PASSWORD_ATTEMPT_WINDOW_SECONDS` | No | Cuánto dura el bloqueo y el contador (default: `900`) |
+| `EMAIL_CHANGE_TTL_MINUTES` | No | Vigencia del enlace de cambio de correo (default: `60`) |
+| `CONTACT_EMAIL` | No | Correo del equipo que recibe el formulario de `/ayuda` (default: `soporte@mercadito.app`) |
+| `CONTACT_RATE_LIMIT_PER_HOUR` | No | Mensajes de contacto por IP y hora (default: `5`) |
 | `SALTS` | No | Rounds de bcrypt (default: `10`, rango válido: 1–31) |
 | `APP_URL` | No | URL base del frontend para links de reset (dev: `http://localhost:4200`) |
 | `CORS_ORIGIN` | No | Origen permitido para CORS. Ej: `http://localhost:4200`. Usar `*` solo en dev. |
@@ -326,12 +331,13 @@ Las tablas siguientes son un resumen; la referencia completa (esquemas de reques
 
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
-| `POST` | `/auth/register` | Público | Registra un nuevo usuario (rol `user` por defecto) |
+| `POST` | `/auth/register` | Público | Registra un nuevo usuario (rol `user` por defecto). Exige `acceptTerms: true` (`400` si falta o es falso) y guarda cuándo y qué versión (`TERMS_VERSION`) aceptó |
 | `POST` | `/auth/login` | Público | Login → retorna `token` (JWT de acceso, 15 min) y `refreshToken` |
 | `POST` | `/auth/refresh` | Público | Body `{ "refreshToken" }` → nuevo `token` + nuevo `refreshToken` (rotativo). `401` si es inválido, expirado o ya usado |
 | `POST` | `/auth/logout` | Público | Body `{ "refreshToken" }` → revoca la sesión (idempotente) |
 | `POST` | `/auth/password/forgot` | Público | Solicitar reset de contraseña |
 | `POST` | `/auth/password/reset` | Público | Confirmar nuevo password con token |
+| `POST` | `/auth/password/change` | Usuario | Cambia la contraseña con la actual (`403` si es incorrecta, `429` tras varios intentos). Cierra las demás sesiones; envía el `refreshToken` de este dispositivo para conservarlo |
 
 ### Seller (perfil de vendedor)
 
@@ -412,6 +418,11 @@ Estados válidos: `pending` → `paid` → `confirmed` → `shipped` → `delive
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
 | `GET` | `/user/profile` | Cualquiera | Perfil del usuario autenticado |
+| `PATCH` | `/user/me` | Usuario | Edita nombre, apellido, teléfono, país y ciudad. Devuelve un token nuevo con el nombre al día |
+| `POST` | `/user/me/terms` | Usuario | `{ acceptTerms: true }`: acepta los términos vigentes (cuentas anteriores o cuando cambia la versión). El token de acceso lleva `terms: false` hasta entonces |
+| `POST` | `/user/me/email` | Usuario | Pide cambiar el correo (pide la contraseña). El correo nuevo recibe un enlace de un solo uso que vence (`EMAIL_CHANGE_TTL_MINUTES`, 60) |
+| `POST` | `/user/me/email/confirm` | Usuario | `{ token }`: activa el correo nuevo; hasta entonces sigue valiendo el anterior |
+| `DELETE` | `/user/me` | Usuario | Elimina la cuenta **anonimizándola** (pide la contraseña): los pedidos y reseñas quedan sin datos personales. Un vendedor debe antes no tener pedidos pendientes ni productos con stock |
 | `GET` | `/user` | Admin | Listar usuarios (filtros: `firstName`, `lastName`, `email`, `role`, `country`, `city`) |
 | `GET` | `/user/:id` | Autenticado | Obtener usuario por ID |
 | `PATCH` | `/user/:id` | Admin | Actualizar datos de usuario |
@@ -429,6 +440,12 @@ Estados válidos: `pending` → `paid` → `confirmed` → `shipped` → `delive
 | `DELETE` | `/review/:id` | Autor | Borrar la reseña propia (el promedio se recalcula solo: nunca se guarda) |
 
 Body de creación: `{ "productId": 5, "rating": 4, "comment": "Excelente" }` (rating: 1–5, comentario de hasta 500 caracteres)
+
+### Contacto
+
+| Método | Ruta | Auth | Descripción |
+|---|---|---|---|
+| `POST` | `/contact` | Público | `{ name, email, subject, message }`: envía el mensaje al equipo por correo (texto plano, no se guarda) y responde `204`. Límite por IP y hora (`429` con `Retry-After`) |
 
 ### Imágenes
 
@@ -511,10 +528,11 @@ Todos se emiten a la sala personal `user:<id>` y además se guardan en el histor
 
 | Evento | Destinatario | Cuándo | Payload |
 |---|---|---|---|
-| `order:status` | Comprador y vendedores del pedido | Un pedido pasa a `confirmed` | `{ orderId, status }` |
-| `order:new` | Cada vendedor involucrado | Checkout exitoso (solo sus ítems) | `{ orderId, items: [{ productId, name, quantity }] }` |
+| `order:status` | Comprador y vendedores del pedido | Cada cambio de estado del pedido | `{ orderId, status, reason?, audience? }` (`audience`: `buyer` o `seller`, a quién va dirigido) |
+| `order:new` | Cada vendedor involucrado | Checkout exitoso (solo sus ítems) | `{ orderId, buyerName?, items: [{ productId, name, quantity }] }` |
 | `stock:low` | Vendedor del producto | Tras una venta, el stock queda ≤ `LOW_STOCK_THRESHOLD` (incluye `0`) | `{ productId, name, stock, threshold }` |
 | `review:new` | Vendedor del producto | Se crea una reseña | `{ productId, name, rating }` |
+| `notifications:read` | El mismo usuario (otras pestañas) | Marca una o todas como leídas | `{ id }` o `{ all: true }` (no se guarda en el historial) |
 
 Las notificaciones son *best-effort*: si el socket no está inicializado o falla el guardado del historial, el flujo de negocio (checkout, reseña) no se interrumpe.
 
@@ -528,7 +546,7 @@ Historial persistente de los eventos anteriores. Todas las rutas requieren JWT y
 | `PATCH` | `/notification/read-all` | Marcar todas como leídas |
 | `PATCH` | `/notification/:id/read` | Marcar una como leída (`404` si no es del usuario) |
 
-La respuesta de `GET /notification` incluye `data: { items, total, unread, page, limit }`.
+La respuesta de `GET /notification` incluye `data: { items, total, unread, unreadCount, page, limit }`: `unread` y `unreadCount` son el total de avisos sin leer del usuario (todas las páginas), no solo los de la página.
 
 ---
 

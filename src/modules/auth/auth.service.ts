@@ -11,6 +11,7 @@ import { buildPasswordResetEmail } from "../../tools/mailTemplates.tool";
 import { createResetToken, deleteResetToken, getUserIdByResetToken } from "../../tools/passwordReset.tool";
 import { ENV } from "../../config/env.config";
 import { UserRole } from "@prisma/client";
+import { TERMS_VERSION } from "../../config/terms";
 import {
   issueRefreshToken,
   revokeRefreshToken,
@@ -37,6 +38,9 @@ export const registerService = async (
       data: {
         ...payload,
         password: passHash,
+        // The controller only gets here when acceptTerms was true
+        acceptedTermsAt: new Date(),
+        acceptedTermsVersion: TERMS_VERSION,
       },
       select: { id: true, email: true, firstName: true, lastName: true },
     });
@@ -141,6 +145,7 @@ function signAccessToken(user: {
   lastName: string;
   role: UserRole;
   seller?: { id: string } | null;
+  acceptedTermsVersion?: string | null;
 }) {
   return generateAccessToken({
     email: user.email,
@@ -148,6 +153,7 @@ function signAccessToken(user: {
     sub: user.id,
     role: user.role,
     sellerId: user.seller?.id ?? null,
+    terms: user.acceptedTermsVersion === TERMS_VERSION,
   });
 }
 

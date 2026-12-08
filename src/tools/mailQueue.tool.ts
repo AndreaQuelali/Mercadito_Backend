@@ -7,6 +7,8 @@ export type MailJobPayload = {
   subject: string;
   html?: string;
   text?: string;
+  /** Where an answer goes (the contact form sets the visitor's address) */
+  replyTo?: string;
 };
 
 const connection = new IORedis({
@@ -25,7 +27,7 @@ export function initMailWorker() {
   const worker = new Worker<MailJobPayload>(
     "mailQueue",
     async (job: Job<MailJobPayload>) => {
-      const { to, subject, html, text } = job.data;
+      const { to, subject, html, text, replyTo } = job.data;
 
       // Use nodemailer when SMTP is configured; fall back to console log in dev
       if (ENV.SMTP_HOST) {
@@ -62,6 +64,7 @@ export function initMailWorker() {
           subject,
           text,
           html,
+          ...(replyTo ? { replyTo } : {}),
         });
 
         console.log(`[mail:worker] email sent to=${to} subject="${subject}"`);

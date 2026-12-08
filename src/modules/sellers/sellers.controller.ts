@@ -20,6 +20,7 @@ import {
   updateSellerStatusService,
 } from "./sellers.service";
 import { generateAccessToken } from "../../tools/jwt.tool";
+import { TERMS_VERSION } from "../../config/terms";
 import prisma from "../../config/prisma";
 
 export const createSeller = async (req: Request, res: Response) => {
@@ -62,6 +63,7 @@ export const createSeller = async (req: Request, res: Response) => {
       name: `${user.firstName} ${user.lastName}`,
       role: user.role,
       sellerId: result.data.id,
+      terms: user.acceptedTermsVersion === TERMS_VERSION,
     });
 
     return res.status(201).send({

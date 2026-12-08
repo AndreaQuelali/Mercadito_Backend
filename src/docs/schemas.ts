@@ -54,6 +54,7 @@ export const componentSchemas: Record<string, JsonSchema> = {
       country: { type: "string" },
       city: { type: "string" },
       email: { type: "string" },
+      pendingEmail: nullable({ type: "string", description: "New email waiting for its confirmation link" }),
       role: { type: "string", enum: Object.values(UserRole) },
       createdAt: dateTime,
       updatedAt: dateTime,
@@ -373,7 +374,8 @@ export const componentSchemas: Record<string, JsonSchema> = {
     properties: {
       items: { type: "array", items: ref("Notification") },
       total: { type: "integer", description: "Matches for the current filter" },
-      unread: { type: "integer", description: "Unread notifications of the user" },
+      unread: { type: "integer", description: "Unread notifications of the user (all pages)" },
+      unreadCount: { type: "integer", description: "Same as unread" },
       page: { type: "integer" },
       limit: { type: "integer" },
     },

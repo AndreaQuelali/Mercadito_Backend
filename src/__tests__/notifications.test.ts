@@ -16,6 +16,7 @@ vi.mock("../config/prisma", () => ({
       updateMany: vi.fn(),
     },
     product: { findUnique: vi.fn() },
+    order: { findUnique: vi.fn() },
   },
 }));
 
@@ -192,7 +193,7 @@ describe("listNotificationsService", () => {
       skip: 5,
       take: 5,
     });
-    expect(result.data).toEqual({ items: [{ id: 2 }], total: 12, unread: 3, page: 2, limit: 5 });
+    expect(result.data).toEqual({ items: [{ id: 2 }], total: 12, unread: 3, unreadCount: 3, page: 2, limit: 5 });
   });
 
   it("filters unread notifications", async () => {
@@ -237,6 +238,9 @@ describe("markNotificationReadService", () => {
     expect(result.ok).toBe(true);
     expect(db.notification.update.mock.calls[0][0].where).toEqual({ id: 4 });
     expect(db.notification.update.mock.calls[0][0].data.readAt).toBeInstanceOf(Date);
+    // The user's other tabs are told, so their counters agree
+    expect(to).toHaveBeenCalledWith("user:u1");
+    expect(emit).toHaveBeenCalledWith("notifications:read", { id: 4 });
   });
 
   it("is idempotent for an already read notification", async () => {
@@ -261,5 +265,45 @@ describe("markAllNotificationsReadService", () => {
     const args = db.notification.updateMany.mock.calls[0][0];
     expect(args.where).toEqual({ userId: "u1", readAt: null });
     expect(args.data.readAt).toBeInstanceOf(Date);
+    expect(emit).toHaveBeenCalledWith("notifications:read", { all: true });
+  });
+
+  it("still succeeds when there is no socket server", async () => {
+    getIO.mockImplementation(() => {
+      throw new Error("Socket.IO not initialised");
+    });
+    db.notification.updateMany.mockResolvedValue({ count: 1 });
+
+    expect((await markAllNotificationsReadService("u1")).ok).toBe(true);
+  });
+});
+
+describe("notification payloads carry what the links need", () => {
+  it("order:new says who bought", async () => {
+    db.order.findUnique.mockResolvedValue({ user: { firstName: "Ana" } });
+    db.notification.create.mockResolvedValue({});
+
+    await notifyOrderCreated(12, [{ sellerUserId: "s1", productId: 1, name: "Tomate", quantity: 2, stock: 50 }]);
+
+    expect(emit).toHaveBeenCalledWith("order:new", expect.objectContaining({ orderId: 12, buyerName: "Ana" }));
+  });
+
+  it("order:new still goes out when the buyer name cannot be read", async () => {
+    db.order.findUnique.mockRejectedValue(new Error("db"));
+    db.notification.create.mockResolvedValue({});
+
+    await notifyOrderCreated(12, [{ sellerUserId: "s1", productId: 1, name: "Tomate", quantity: 2, stock: 50 }]);
+
+    const payload = emit.mock.calls.find((c) => c[0] === "order:new")![1];
+    expect(payload.orderId).toBe(12);
+    expect(payload.buyerName).toBeUndefined();
+  });
+
+  it("order:status says which side it is for", async () => {
+    db.notification.create.mockResolvedValue({});
+
+    await notifyOrderStatus("u1", 7, "shipped", undefined, "buyer");
+
+    expect(emit).toHaveBeenCalledWith("order:status", { orderId: 7, status: "shipped", audience: "buyer" });
   });
 });

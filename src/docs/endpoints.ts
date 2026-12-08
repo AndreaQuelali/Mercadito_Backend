@@ -24,6 +24,15 @@ import {
 } from "../modules/sellers/schemas/seller.schema";
 import { SalesQuerySchema } from "../modules/sellers/schemas/sales.schema";
 import { NotificationSettingsSchema } from "../modules/sellers/schemas/notificationSettings.schema";
+import { ContactSchema } from "../modules/contact/contact.schema";
+import {
+  AcceptTermsSchema,
+  ChangeEmailSchema,
+  ChangePasswordSchema,
+  ConfirmEmailSchema,
+  DeleteAccountSchema,
+  UpdateProfileSchema,
+} from "../modules/users/account/account.schemas";
 import { JsonSchema, ProductQuerySchema, UpdateUserBodySchema, UserQuerySchema } from "./schemas";
 
 /**
@@ -78,6 +87,7 @@ export const tags = [
   { name: "Orders", description: "Orders of the buyer and of the seller" },
   { name: "Reviews", description: "Reviews, only after the order was delivered" },
   { name: "Uploads", description: "Image uploads for products, stores and QR codes" },
+  { name: "Contact", description: "Contact form of the help page" },
   { name: "Users", description: "Profiles and user administration" },
   { name: "Notifications", description: "History of the real-time events (see the Socket.IO section of the README)" },
 ];
@@ -95,7 +105,7 @@ export const endpoints: Endpoint[] = [
     body: RegisterSchema,
     bodyExample: {
       firstName: "Ana", lastName: "Quispe", email: "ana@example.com", password: "Secreto#123",
-      phoneNumber: "71234567", phoneCountryCode: "+591", country: "Bolivia", city: "La Paz",
+      phoneNumber: "71234567", phoneCountryCode: "+591", country: "Bolivia", city: "La Paz", acceptTerms: true,
     },
     response: {
       status: 201, description: "Account created",
@@ -134,6 +144,14 @@ export const endpoints: Endpoint[] = [
     body: ForgotPasswordSchema,
     bodyExample: { email: "ana@example.com" },
     response: { description: "If the email exists, a reset link was sent" },
+  },
+  {
+    method: "post", path: "/auth/password/change", tag: "Auth", summary: "Change my password", access: "user",
+    description: "Needs the current password (`403` if wrong, `429` after too many wrong attempts). Closes every other session; send this device's `refreshToken` to keep it open.",
+    body: ChangePasswordSchema,
+    bodyExample: { currentPassword: "Secreto#123", newPassword: "NuevoSecreto#456", refreshToken: "9c1e...7d" },
+    response: { description: "Password updated" },
+    errors: [403, 429],
   },
   {
     method: "post", path: "/auth/password/reset", tag: "Auth", summary: "Set a new password with a reset token", access: "public",
@@ -431,11 +449,59 @@ export const endpoints: Endpoint[] = [
     errors: [400, 413, 429],
   },
 
+  // Contact
+  {
+    method: "post", path: "/contact", tag: "Contact", summary: "Send a message to the team", access: "public",
+    description: "Mails the message to the team (it is not stored). Limited per IP and hour: `429` with `Retry-After`.",
+    body: ContactSchema,
+    bodyExample: { name: "Ana Quispe", email: "ana@example.com", subject: "No puedo subir mi foto", message: "Me sale un error al subir la foto de mi producto." },
+    response: { status: 204, description: "Message sent" },
+    errors: [429],
+  },
+
   // Users
   {
     method: "get", path: "/user/profile", tag: "Users", summary: "Get my profile", access: "user",
     response: { description: "My profile", data: ref("User") },
     errors: [400],
+  },
+  {
+    method: "patch", path: "/user/me", tag: "Users", summary: "Edit my personal data", access: "user",
+    description: "Only the fields sent change; the response carries a new access token whose `name` claim is up to date.",
+    body: UpdateProfileSchema,
+    bodyExample: { firstName: "Ana", phoneCountryCode: "+591", phoneNumber: "71234567", city: "Cochabamba" },
+    response: { description: "Profile updated", data: ref("User"), extra: { token: { type: "string" } } },
+  },
+  {
+    method: "post", path: "/user/me/terms", tag: "Users", summary: "Accept the current terms and privacy policy", access: "user",
+    description: "For accounts created before the terms existed, or when the texts changed (`terms: false` in the access token). Returns a new access token.",
+    body: AcceptTermsSchema,
+    bodyExample: { acceptTerms: true },
+    response: { description: "Terms accepted", data: { type: "object", properties: { token: { type: "string" }, version: { type: "string" } } } },
+  },
+  {
+    method: "post", path: "/user/me/email", tag: "Users", summary: "Ask to change my email", access: "user",
+    description: "Needs the current password. The new address receives a single-use link; until it is opened the old email keeps working. `403` wrong password, `409` email in use, `429` too many wrong attempts.",
+    body: ChangeEmailSchema,
+    bodyExample: { newEmail: "ana.nueva@example.com", password: "Secreto#123" },
+    response: { description: "Confirmation email sent" },
+    errors: [403, 409, 429],
+  },
+  {
+    method: "post", path: "/user/me/email/confirm", tag: "Users", summary: "Confirm the new email", access: "user",
+    description: "Single use; the token comes from the email link and expires (60 minutes by default).",
+    body: ConfirmEmailSchema,
+    bodyExample: { token: "3f9a...c2" },
+    response: { description: "Email updated", data: ref("User"), extra: { token: { type: "string" } } },
+    errors: [409],
+  },
+  {
+    method: "delete", path: "/user/me", tag: "Users", summary: "Delete my account", access: "user",
+    description: "Anonymizes the account: orders and reviews stay for the stores' history without personal data, and the email cannot log in again. A seller must first have no pending orders and no products on sale (`400` lists what is missing). `403` wrong password, `429` too many wrong attempts.",
+    body: DeleteAccountSchema,
+    bodyExample: { password: "Secreto#123" },
+    response: { description: "Account deleted" },
+    errors: [403, 429],
   },
   {
     method: "get", path: "/user", tag: "Users", summary: "List users", access: "admin",
