@@ -48,6 +48,10 @@ export const ENV = {
     PASSWORD_ATTEMPT_WINDOW_SECONDS: positiveNumber(process.env.PASSWORD_ATTEMPT_WINDOW_SECONDS, 900),
     /** Minutes a new-email confirmation link stays valid */
     EMAIL_CHANGE_TTL_MINUTES: positiveNumber(process.env.EMAIL_CHANGE_TTL_MINUTES, 60),
+    /** Where the contact form of /ayuda sends its messages (SPEC 21) */
+    CONTACT_EMAIL: process.env.CONTACT_EMAIL || "soporte@mercadito.app",
+    /** Contact messages per IP and hour */
+    CONTACT_RATE_LIMIT_PER_HOUR: positiveNumber(process.env.CONTACT_RATE_LIMIT_PER_HOUR, 5),
     PWD_SECRET: process.env.PWD_SECRET || "secretPwd",
     /** bcrypt rounds — valid range 1-31; 10-12 recommended */
     SALTS: Number(process.env.SALTS) || 10,

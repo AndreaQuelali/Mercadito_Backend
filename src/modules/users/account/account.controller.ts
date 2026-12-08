@@ -3,6 +3,7 @@ import * as z from "zod";
 import { ENV } from "../../../config/env.config";
 import {
   AccountResult,
+  acceptTermsService,
   changePasswordService,
   confirmEmailChangeService,
   deleteAccountService,
@@ -10,6 +11,7 @@ import {
   updateMyProfileService,
 } from "./account.service";
 import {
+  AcceptTermsSchema,
   ChangeEmailSchema,
   ChangePasswordSchema,
   ConfirmEmailSchema,
@@ -51,4 +53,5 @@ export const updateMyProfile = handler(UpdateProfileSchema, (id, body) => update
 export const changePassword = handler(ChangePasswordSchema, (id, body) => changePasswordService(id, body));
 export const requestEmailChange = handler(ChangeEmailSchema, (id, body) => requestEmailChangeService(id, body));
 export const confirmEmailChange = handler(ConfirmEmailSchema, (id, body) => confirmEmailChangeService(id, body.token));
+export const acceptTerms = handler(AcceptTermsSchema, (id) => acceptTermsService(id));
 export const deleteMyAccount = handler(DeleteAccountSchema, (id, body) => deleteAccountService(id, body.password));

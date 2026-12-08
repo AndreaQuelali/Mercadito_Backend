@@ -24,7 +24,9 @@ import {
 } from "../modules/sellers/schemas/seller.schema";
 import { SalesQuerySchema } from "../modules/sellers/schemas/sales.schema";
 import { NotificationSettingsSchema } from "../modules/sellers/schemas/notificationSettings.schema";
+import { ContactSchema } from "../modules/contact/contact.schema";
 import {
+  AcceptTermsSchema,
   ChangeEmailSchema,
   ChangePasswordSchema,
   ConfirmEmailSchema,
@@ -85,6 +87,7 @@ export const tags = [
   { name: "Orders", description: "Orders of the buyer and of the seller" },
   { name: "Reviews", description: "Reviews, only after the order was delivered" },
   { name: "Uploads", description: "Image uploads for products, stores and QR codes" },
+  { name: "Contact", description: "Contact form of the help page" },
   { name: "Users", description: "Profiles and user administration" },
   { name: "Notifications", description: "History of the real-time events (see the Socket.IO section of the README)" },
 ];
@@ -102,7 +105,7 @@ export const endpoints: Endpoint[] = [
     body: RegisterSchema,
     bodyExample: {
       firstName: "Ana", lastName: "Quispe", email: "ana@example.com", password: "Secreto#123",
-      phoneNumber: "71234567", phoneCountryCode: "+591", country: "Bolivia", city: "La Paz",
+      phoneNumber: "71234567", phoneCountryCode: "+591", country: "Bolivia", city: "La Paz", acceptTerms: true,
     },
     response: {
       status: 201, description: "Account created",
@@ -446,6 +449,16 @@ export const endpoints: Endpoint[] = [
     errors: [400, 413, 429],
   },
 
+  // Contact
+  {
+    method: "post", path: "/contact", tag: "Contact", summary: "Send a message to the team", access: "public",
+    description: "Mails the message to the team (it is not stored). Limited per IP and hour: `429` with `Retry-After`.",
+    body: ContactSchema,
+    bodyExample: { name: "Ana Quispe", email: "ana@example.com", subject: "No puedo subir mi foto", message: "Me sale un error al subir la foto de mi producto." },
+    response: { status: 204, description: "Message sent" },
+    errors: [429],
+  },
+
   // Users
   {
     method: "get", path: "/user/profile", tag: "Users", summary: "Get my profile", access: "user",
@@ -458,6 +471,13 @@ export const endpoints: Endpoint[] = [
     body: UpdateProfileSchema,
     bodyExample: { firstName: "Ana", phoneCountryCode: "+591", phoneNumber: "71234567", city: "Cochabamba" },
     response: { description: "Profile updated", data: ref("User"), extra: { token: { type: "string" } } },
+  },
+  {
+    method: "post", path: "/user/me/terms", tag: "Users", summary: "Accept the current terms and privacy policy", access: "user",
+    description: "For accounts created before the terms existed, or when the texts changed (`terms: false` in the access token). Returns a new access token.",
+    body: AcceptTermsSchema,
+    bodyExample: { acceptTerms: true },
+    response: { description: "Terms accepted", data: { type: "object", properties: { token: { type: "string" }, version: { type: "string" } } } },
   },
   {
     method: "post", path: "/user/me/email", tag: "Users", summary: "Ask to change my email", access: "user",

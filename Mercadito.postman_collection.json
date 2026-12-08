@@ -68,7 +68,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"firstName\": \"Ana\",\n  \"lastName\": \"Quispe\",\n  \"email\": \"ana@example.com\",\n  \"password\": \"Secreto#123\",\n  \"phoneNumber\": \"71234567\",\n  \"phoneCountryCode\": \"+591\",\n  \"country\": \"Bolivia\",\n  \"city\": \"La Paz\"\n}",
+              "raw": "{\n  \"firstName\": \"Ana\",\n  \"lastName\": \"Quispe\",\n  \"email\": \"ana@example.com\",\n  \"password\": \"Secreto#123\",\n  \"phoneNumber\": \"71234567\",\n  \"phoneCountryCode\": \"+591\",\n  \"country\": \"Bolivia\",\n  \"city\": \"La Paz\",\n  \"acceptTerms\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1405,6 +1405,45 @@
       ]
     },
     {
+      "name": "Contact",
+      "item": [
+        {
+          "name": "Send a message to the team",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Ana Quispe\",\n  \"email\": \"ana@example.com\",\n  \"subject\": \"No puedo subir mi foto\",\n  \"message\": \"Me sale un error al subir la foto de mi producto.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{API_URL}}/contact",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "contact"
+              ]
+            },
+            "description": "Mails the message to the team (it is not stored). Limited per IP and hour: `429` with `Retry-After`.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "Users",
       "item": [
         {
@@ -1486,6 +1525,39 @@
               ]
             },
             "description": "Anonymizes the account: orders and reviews stay for the stores' history without personal data, and the email cannot log in again. A seller must first have no pending orders and no products on sale (`400` lists what is missing). `403` wrong password, `429` too many wrong attempts."
+          }
+        },
+        {
+          "name": "Accept the current terms and privacy policy",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"acceptTerms\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{API_URL}}/user/me/terms",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "user",
+                "me",
+                "terms"
+              ]
+            },
+            "description": "For accounts created before the terms existed, or when the texts changed (`terms: false` in the access token). Returns a new access token."
           }
         },
         {

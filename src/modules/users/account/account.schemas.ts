@@ -34,4 +34,6 @@ export const ChangeEmailSchema = z.object({
 
 export const ConfirmEmailSchema = z.object({ token: z.string().min(10).max(200) });
 
+export const AcceptTermsSchema = z.object({ acceptTerms: z.literal(true) });
+
 export const DeleteAccountSchema = z.object({ password: currentPassword });

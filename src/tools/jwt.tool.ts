@@ -9,6 +9,8 @@ export interface IAuthPayload {
   sub: string; // userId
   role: UserRole;
   sellerId: string | null;
+  /** false when the user has not accepted the current terms (SPEC 21). Absent in older tokens */
+  terms?: boolean;
 }
 
 export function generateAccessToken (payload: IAuthPayload) {

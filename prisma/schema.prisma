@@ -58,6 +58,10 @@ model User {
   emailChangeExpiresAt DateTime?
   deletedAt            DateTime?
 
+  // Terms and privacy accepted at registration (SPEC 21); null = must accept at the next login
+  acceptedTermsAt      DateTime?
+  acceptedTermsVersion String?
+
   // Relations
   carts   Cart[]
   orders  Order[]

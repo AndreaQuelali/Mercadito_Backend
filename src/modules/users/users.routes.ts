@@ -10,6 +10,7 @@ import { validateSesionUser } from "../../middleware/userSesion.middleware";
 import { userRoleValidation } from "../../middleware/userRole.middleware";
 import { UserRole } from "@prisma/client";
 import {
+  acceptTerms,
   confirmEmailChange,
   deleteMyAccount,
   requestEmailChange,
@@ -25,6 +26,7 @@ userRouter.get("/profile", validateSesionUser, getUserProfile);
 userRouter.patch("/me", validateSesionUser, updateMyProfile);
 userRouter.post("/me/email", validateSesionUser, requestEmailChange);
 userRouter.post("/me/email/confirm", validateSesionUser, confirmEmailChange);
+userRouter.post("/me/terms", validateSesionUser, acceptTerms);
 userRouter.delete("/me", validateSesionUser, deleteMyAccount);
 
 // List all users — admin only

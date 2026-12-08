@@ -204,6 +204,8 @@ Todas las variables disponibles están en `.env.example`. A continuación se des
 | `PASSWORD_MAX_ATTEMPTS` | No | Intentos con contraseña actual incorrecta antes de un `429` por usuario (default: `5`) |
 | `PASSWORD_ATTEMPT_WINDOW_SECONDS` | No | Cuánto dura el bloqueo y el contador (default: `900`) |
 | `EMAIL_CHANGE_TTL_MINUTES` | No | Vigencia del enlace de cambio de correo (default: `60`) |
+| `CONTACT_EMAIL` | No | Correo del equipo que recibe el formulario de `/ayuda` (default: `soporte@mercadito.app`) |
+| `CONTACT_RATE_LIMIT_PER_HOUR` | No | Mensajes de contacto por IP y hora (default: `5`) |
 | `SALTS` | No | Rounds de bcrypt (default: `10`, rango válido: 1–31) |
 | `APP_URL` | No | URL base del frontend para links de reset (dev: `http://localhost:4200`) |
 | `CORS_ORIGIN` | No | Origen permitido para CORS. Ej: `http://localhost:4200`. Usar `*` solo en dev. |
@@ -329,7 +331,7 @@ Las tablas siguientes son un resumen; la referencia completa (esquemas de reques
 
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
-| `POST` | `/auth/register` | Público | Registra un nuevo usuario (rol `user` por defecto) |
+| `POST` | `/auth/register` | Público | Registra un nuevo usuario (rol `user` por defecto). Exige `acceptTerms: true` (`400` si falta o es falso) y guarda cuándo y qué versión (`TERMS_VERSION`) aceptó |
 | `POST` | `/auth/login` | Público | Login → retorna `token` (JWT de acceso, 15 min) y `refreshToken` |
 | `POST` | `/auth/refresh` | Público | Body `{ "refreshToken" }` → nuevo `token` + nuevo `refreshToken` (rotativo). `401` si es inválido, expirado o ya usado |
 | `POST` | `/auth/logout` | Público | Body `{ "refreshToken" }` → revoca la sesión (idempotente) |
@@ -417,6 +419,7 @@ Estados válidos: `pending` → `paid` → `confirmed` → `shipped` → `delive
 |---|---|---|---|
 | `GET` | `/user/profile` | Cualquiera | Perfil del usuario autenticado |
 | `PATCH` | `/user/me` | Usuario | Edita nombre, apellido, teléfono, país y ciudad. Devuelve un token nuevo con el nombre al día |
+| `POST` | `/user/me/terms` | Usuario | `{ acceptTerms: true }`: acepta los términos vigentes (cuentas anteriores o cuando cambia la versión). El token de acceso lleva `terms: false` hasta entonces |
 | `POST` | `/user/me/email` | Usuario | Pide cambiar el correo (pide la contraseña). El correo nuevo recibe un enlace de un solo uso que vence (`EMAIL_CHANGE_TTL_MINUTES`, 60) |
 | `POST` | `/user/me/email/confirm` | Usuario | `{ token }`: activa el correo nuevo; hasta entonces sigue valiendo el anterior |
 | `DELETE` | `/user/me` | Usuario | Elimina la cuenta **anonimizándola** (pide la contraseña): los pedidos y reseñas quedan sin datos personales. Un vendedor debe antes no tener pedidos pendientes ni productos con stock |
@@ -437,6 +440,12 @@ Estados válidos: `pending` → `paid` → `confirmed` → `shipped` → `delive
 | `DELETE` | `/review/:id` | Autor | Borrar la reseña propia (el promedio se recalcula solo: nunca se guarda) |
 
 Body de creación: `{ "productId": 5, "rating": 4, "comment": "Excelente" }` (rating: 1–5, comentario de hasta 500 caracteres)
+
+### Contacto
+
+| Método | Ruta | Auth | Descripción |
+|---|---|---|---|
+| `POST` | `/contact` | Público | `{ name, email, subject, message }`: envía el mensaje al equipo por correo (texto plano, no se guarda) y responde `204`. Límite por IP y hora (`429` con `Retry-After`) |
 
 ### Imágenes
 

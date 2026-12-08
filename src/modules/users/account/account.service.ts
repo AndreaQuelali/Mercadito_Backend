@@ -9,6 +9,7 @@ import { buildEmailChangeEmail } from "../../../tools/mailTemplates.tool";
 import { revokeUserSessions } from "../../../tools/refreshToken.tool";
 import { getStorage } from "../../uploads/storage";
 import { thumbKeyOf } from "../../uploads/uploads.service";
+import { TERMS_VERSION } from "../../../config/terms";
 import { clearAttempts, lockedForSeconds, registerFailedAttempt } from "./passwordAttempts";
 
 export interface AccountResult<T = unknown> {
@@ -57,6 +58,7 @@ async function freshToken(userId: string): Promise<string | null> {
     sub: user.id,
     role: user.role,
     sellerId: user.seller?.id ?? null,
+    terms: user.acceptedTermsVersion === TERMS_VERSION,
   });
 }
 
@@ -91,6 +93,21 @@ export async function updateMyProfileService(
     if ((error as { code?: string })?.code === "P2025") return fail(404, "User not found");
     console.error("[account] update profile", error);
     return fail(500, "Error updating profile");
+  }
+}
+
+/** For people who registered before the terms existed, or when the texts changed */
+export async function acceptTermsService(userId: string): Promise<AccountResult> {
+  try {
+    await prisma.user.update({
+      where: { id: userId },
+      data: { acceptedTermsAt: new Date(), acceptedTermsVersion: TERMS_VERSION },
+    });
+    return { ok: true, status: 200, message: "Terms accepted", data: { token: await freshToken(userId), version: TERMS_VERSION } };
+  } catch (error) {
+    if ((error as { code?: string })?.code === "P2025") return fail(404, "User not found");
+    console.error("[account] accept terms", error);
+    return fail(500, "Error saving the acceptance");
   }
 }
 
