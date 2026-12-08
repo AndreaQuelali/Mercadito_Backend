@@ -15,6 +15,7 @@ const userSafeSelect = {
   country: true,
   city: true,
   email: true,
+  pendingEmail: true,
   role: true,
   createdAt: true,
   updatedAt: true,

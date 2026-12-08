@@ -54,6 +54,7 @@ export const componentSchemas: Record<string, JsonSchema> = {
       country: { type: "string" },
       city: { type: "string" },
       email: { type: "string" },
+      pendingEmail: nullable({ type: "string", description: "New email waiting for its confirmation link" }),
       role: { type: "string", enum: Object.values(UserRole) },
       createdAt: dateTime,
       updatedAt: dateTime,

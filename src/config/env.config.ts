@@ -42,6 +42,12 @@ export const ENV = {
     REFRESH_TOKEN_TTL_SECONDS: Number(process.env.REFRESH_TOKEN_TTL_SECONDS) > 0
         ? Number(process.env.REFRESH_TOKEN_TTL_SECONDS)
         : 60 * 60 * 24 * 7,
+    /** Wrong current-password attempts (change password / email / delete account) before a 429, per user */
+    PASSWORD_MAX_ATTEMPTS: positiveNumber(process.env.PASSWORD_MAX_ATTEMPTS, 5),
+    /** Seconds the wrong-attempt counter lasts and a locked user waits */
+    PASSWORD_ATTEMPT_WINDOW_SECONDS: positiveNumber(process.env.PASSWORD_ATTEMPT_WINDOW_SECONDS, 900),
+    /** Minutes a new-email confirmation link stays valid */
+    EMAIL_CHANGE_TTL_MINUTES: positiveNumber(process.env.EMAIL_CHANGE_TTL_MINUTES, 60),
     PWD_SECRET: process.env.PWD_SECRET || "secretPwd",
     /** bcrypt rounds — valid range 1-31; 10-12 recommended */
     SALTS: Number(process.env.SALTS) || 10,

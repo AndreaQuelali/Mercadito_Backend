@@ -201,6 +201,9 @@ Todas las variables disponibles están en `.env.example`. A continuación se des
 | `JWT_SECRET` | **Sí** | Secreto para firmar los JWT. Usar un valor aleatorio fuerte. |
 | `ACCESS_TOKEN_TTL` | No | Vida del access token, formato `jsonwebtoken` (default: `15m`) |
 | `REFRESH_TOKEN_TTL_SECONDS` | No | Vida de la sesión / refresh token en segundos (default: `604800`, 7 días) |
+| `PASSWORD_MAX_ATTEMPTS` | No | Intentos con contraseña actual incorrecta antes de un `429` por usuario (default: `5`) |
+| `PASSWORD_ATTEMPT_WINDOW_SECONDS` | No | Cuánto dura el bloqueo y el contador (default: `900`) |
+| `EMAIL_CHANGE_TTL_MINUTES` | No | Vigencia del enlace de cambio de correo (default: `60`) |
 | `SALTS` | No | Rounds de bcrypt (default: `10`, rango válido: 1–31) |
 | `APP_URL` | No | URL base del frontend para links de reset (dev: `http://localhost:4200`) |
 | `CORS_ORIGIN` | No | Origen permitido para CORS. Ej: `http://localhost:4200`. Usar `*` solo en dev. |
@@ -332,6 +335,7 @@ Las tablas siguientes son un resumen; la referencia completa (esquemas de reques
 | `POST` | `/auth/logout` | Público | Body `{ "refreshToken" }` → revoca la sesión (idempotente) |
 | `POST` | `/auth/password/forgot` | Público | Solicitar reset de contraseña |
 | `POST` | `/auth/password/reset` | Público | Confirmar nuevo password con token |
+| `POST` | `/auth/password/change` | Usuario | Cambia la contraseña con la actual (`403` si es incorrecta, `429` tras varios intentos). Cierra las demás sesiones; envía el `refreshToken` de este dispositivo para conservarlo |
 
 ### Seller (perfil de vendedor)
 
@@ -412,6 +416,10 @@ Estados válidos: `pending` → `paid` → `confirmed` → `shipped` → `delive
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
 | `GET` | `/user/profile` | Cualquiera | Perfil del usuario autenticado |
+| `PATCH` | `/user/me` | Usuario | Edita nombre, apellido, teléfono, país y ciudad. Devuelve un token nuevo con el nombre al día |
+| `POST` | `/user/me/email` | Usuario | Pide cambiar el correo (pide la contraseña). El correo nuevo recibe un enlace de un solo uso que vence (`EMAIL_CHANGE_TTL_MINUTES`, 60) |
+| `POST` | `/user/me/email/confirm` | Usuario | `{ token }`: activa el correo nuevo; hasta entonces sigue valiendo el anterior |
+| `DELETE` | `/user/me` | Usuario | Elimina la cuenta **anonimizándola** (pide la contraseña): los pedidos y reseñas quedan sin datos personales. Un vendedor debe antes no tener pedidos pendientes ni productos con stock |
 | `GET` | `/user` | Admin | Listar usuarios (filtros: `firstName`, `lastName`, `email`, `role`, `country`, `city`) |
 | `GET` | `/user/:id` | Autenticado | Obtener usuario por ID |
 | `PATCH` | `/user/:id` | Admin | Actualizar datos de usuario |
