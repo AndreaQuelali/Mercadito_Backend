@@ -9,6 +9,7 @@ export interface KvStore {
   /** Writes only if the key does not exist (atomic). Returns whether it was written */
   setIfAbsent(key: string, value: string, ttlSeconds: number): Promise<boolean>;
   incr(key: string): Promise<number>;
+  incrBy(key: string, amount: number): Promise<number>;
   expire(key: string, seconds: number): Promise<unknown>;
   ttl(key: string): Promise<number>;
 }
@@ -28,6 +29,7 @@ export const redisKv: KvStore = {
   },
   setIfAbsent: async (key, value, ttlSeconds) => (await client().set(key, value, "EX", ttlSeconds, "NX")) === "OK",
   incr: (key) => client().incr(key),
+  incrBy: (key, amount) => client().incrby(key, amount),
   expire: (key, seconds) => client().expire(key, seconds),
   ttl: (key) => client().ttl(key),
 };
@@ -52,6 +54,11 @@ export function createMemoryKv(): KvStore & { data: Map<string, string>; ttls: M
     },
     incr: async (key) => {
       const n = Number(data.get(key) ?? 0) + 1;
+      data.set(key, String(n));
+      return n;
+    },
+    incrBy: async (key, amount) => {
+      const n = Number(data.get(key) ?? 0) + amount;
       data.set(key, String(n));
       return n;
     },

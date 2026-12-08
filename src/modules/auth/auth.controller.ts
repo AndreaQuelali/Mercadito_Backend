@@ -67,6 +67,7 @@ export const login = async (req: Request, res: Response) => {
     const result = await loginService(data);
 
     const status = result.ok ? 200 : result.status ?? 401;
+    if (result.retryAfter) res.setHeader("Retry-After", String(result.retryAfter));
     res.status(status).send({ ...result, status });
   } catch (error) {
     res

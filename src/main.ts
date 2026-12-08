@@ -2,6 +2,8 @@ import express from "express";
 import cors from "cors";
 import bodyParser from "body-parser";
 import router from "./config/server.routes";
+import { securityHeaders } from "./config/security";
+import { globalRateLimit, authRateLimit } from "./middleware/rateLimit.middleware";
 import { prisma } from "./config/prisma";
 import { ENV } from "./config/env.config";
 import http from "http";
@@ -10,6 +12,17 @@ import { initSocket } from "./config/socket";
 import { initMailWorker } from "./tools/mail.tool";
 import { initEmbeddingsWorker } from "./tools/embeddingQueue.tool";
 import { startUploadCleanup } from "./modules/uploads/uploads.service";
+import { installJsonConsole } from "./tools/logger";
+
+// One JSON object per log line in production
+if (ENV.NODE_ENV === "production") installJsonConsole();
+
+// A crash that nobody caught must leave a trace in the logs before the process restarts
+process.on("unhandledRejection", (reason) => console.error("[process] unhandled rejection", reason));
+process.on("uncaughtException", (error) => {
+  console.error("[process] uncaught exception", error);
+  process.exit(1);
+});
 
 async function init() {
     try {
@@ -24,6 +37,10 @@ async function init() {
             const hops = Number(ENV.TRUST_PROXY);
             app.set("trust proxy", Number.isInteger(hops) ? hops : ENV.TRUST_PROXY === "true");
         }
+
+        app.use(securityHeaders());
+        app.use(globalRateLimit);
+        app.use("/auth", authRateLimit);
 
         // CORS — allow configured origin(s) for browser clients
         app.use(cors({

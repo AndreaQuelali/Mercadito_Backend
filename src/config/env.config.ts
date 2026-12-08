@@ -1,9 +1,10 @@
 import dotenv from "dotenv";
+import { assertProductionEnv } from "./productionEnv";
 dotenv.config();
 
-// Fail fast on missing critical secrets so misconfiguration is caught at startup
-if (process.env.NODE_ENV === "production" && !process.env.JWT_SECRET) {
-  throw new Error("JWT_SECRET environment variable is required in production");
+// Fail fast on a missing or example configuration so it is caught at startup (SPEC 16)
+if (process.env.NODE_ENV === "production") {
+  assertProductionEnv(process.env);
 }
 
 // The fake embeddings provider is deterministic and only meant for tests
@@ -116,4 +117,15 @@ export const ENV = {
     ASSISTANT_RATE_LIMIT_PER_MIN: Math.floor(positiveNumber(process.env.ASSISTANT_RATE_LIMIT_PER_MIN, 10)),
     /** Max time of one call to the model, in milliseconds */
     ASSISTANT_TIMEOUT_MS: Math.floor(positiveNumber(process.env.ASSISTANT_TIMEOUT_MS, 30000)),
+    /** Master switch of the assistant: set to "false" to turn it off without removing the key (restart the process) */
+    ASSISTANT_ENABLED: !/^(false|0|off|no)$/i.test((process.env.ASSISTANT_ENABLED ?? "").trim()),
+    /** Daily token budget per user and for everyone together (UTC day). 0 = no limit */
+    ASSISTANT_DAILY_TOKENS_PER_USER: Math.floor(Number(process.env.ASSISTANT_DAILY_TOKENS_PER_USER ?? 50000)) || 0,
+    ASSISTANT_DAILY_TOKENS_TOTAL: Math.floor(Number(process.env.ASSISTANT_DAILY_TOKENS_TOTAL ?? 1000000)) || 0,
+    /** Failed logins per email before it is locked for LOGIN_LOCK_SECONDS */
+    LOGIN_MAX_ATTEMPTS: positiveNumber(process.env.LOGIN_MAX_ATTEMPTS, 10),
+    LOGIN_LOCK_SECONDS: positiveNumber(process.env.LOGIN_LOCK_SECONDS, 900),
+    /** Requests per IP and minute: every route, and the /auth routes on their own */
+    GLOBAL_RATE_LIMIT_PER_MIN: positiveNumber(process.env.GLOBAL_RATE_LIMIT_PER_MIN, 300),
+    AUTH_RATE_LIMIT_PER_MIN: positiveNumber(process.env.AUTH_RATE_LIMIT_PER_MIN, 30),
 }

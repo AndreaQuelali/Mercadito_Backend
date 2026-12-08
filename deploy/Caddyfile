@@ -1,0 +1,27 @@
+# Reverse proxy: HTTPS with automatic certificates, compression and security headers (SPEC 16).
+# APP_DOMAIN and API_DOMAIN come from .env.production (a bare domain such as
+# "mercadito.example" gets HTTPS; "http://localhost:8080" stays plain HTTP for local tests).
+
+(security) {
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options "nosniff"
+    Referrer-Policy "strict-origin-when-cross-origin"
+    Permissions-Policy "camera=(), microphone=(self), geolocation=()"
+    -Server
+  }
+}
+
+{$APP_DOMAIN} {
+  import security
+  header X-Frame-Options "DENY"
+  encode gzip zstd
+  reverse_proxy frontend:8080
+}
+
+{$API_DOMAIN} {
+  import security
+  encode gzip zstd
+  # WebSocket upgrades (Socket.IO) pass through reverse_proxy on their own
+  reverse_proxy backend:3000
+}

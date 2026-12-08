@@ -6,3 +6,10 @@ vi.mock("../tools/refreshToken.tool", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../tools/refreshToken.tool")>()),
   isSuspended: vi.fn(async () => false),
 }));
+
+// Login lockout counters live in Redis (SPEC 23): tests never open a connection, nobody is locked.
+vi.mock("../modules/auth/loginLockout", () => ({
+  loginLockedFor: vi.fn(async () => 0),
+  registerLoginFailure: vi.fn(async () => undefined),
+  clearLoginFailures: vi.fn(async () => undefined),
+}));

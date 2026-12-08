@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { AssistantBackend } from "./backend";
 import { KvStore } from "./kv";
 import { LlmClient, LlmError, LlmItem } from "./llm";
+import { recordAssistantSpend } from "./assistantBudget";
 import { SYSTEM_PROMPT } from "./prompt";
 import { ToolError, isToolName, isWriteTool, llmToolDefs, proposeWriteTool, runReadTool } from "./tools";
 import {
@@ -112,6 +113,7 @@ export function createAssistantService(deps: AssistantDeps) {
 
     while (reply === null) {
       const output = await complete(conversation, toolCalls < MAX_TOOL_CALLS_PER_TURN);
+      if (output.usage) await recordAssistantSpend(userId, output.usage.inputTokens + output.usage.outputTokens, deps.kv);
 
       if (output.type === "text") {
         reply = output.text;
