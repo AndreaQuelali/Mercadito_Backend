@@ -122,6 +122,21 @@ export const ENV = {
     /** Daily token budget per user and for everyone together (UTC day). 0 = no limit */
     ASSISTANT_DAILY_TOKENS_PER_USER: Math.floor(Number(process.env.ASSISTANT_DAILY_TOKENS_PER_USER ?? 50000)) || 0,
     ASSISTANT_DAILY_TOKENS_TOTAL: Math.floor(Number(process.env.ASSISTANT_DAILY_TOKENS_TOTAL ?? 1000000)) || 0,
+    // Assistant voice (SPEC 24). Uses the same OPENAI_API_KEY; the fake provider follows LLM_PROVIDER=fake
+    /** Master switch of the voice: set to "false" to turn it off (restart the process) */
+    VOICE_ENABLED: !/^(false|0|off|no)$/i.test((process.env.VOICE_ENABLED ?? "").trim()),
+    OPENAI_STT_MODEL: process.env.OPENAI_STT_MODEL || "gpt-4o-mini-transcribe",
+    OPENAI_TTS_MODEL: process.env.OPENAI_TTS_MODEL || "gpt-4o-mini-tts",
+    OPENAI_TTS_VOICE: process.env.OPENAI_TTS_VOICE || "coral",
+    /** Largest audio accepted, in bytes (1 MB) */
+    VOICE_MAX_AUDIO_BYTES: Math.floor(positiveNumber(process.env.VOICE_MAX_AUDIO_BYTES, 1048576)),
+    /** Longest audio accepted, in seconds */
+    VOICE_MAX_AUDIO_SECONDS: positiveNumber(process.env.VOICE_MAX_AUDIO_SECONDS, 30),
+    /** Dictations and syntheses allowed per user and minute (each one has its own quota) */
+    VOICE_RATE_LIMIT_PER_MIN: Math.floor(positiveNumber(process.env.VOICE_RATE_LIMIT_PER_MIN, 10)),
+    /** Daily (UTC) cap per user of transcribed audio seconds and synthesized characters. 0 = no limit */
+    VOICE_DAILY_STT_SECONDS: Math.floor(Number(process.env.VOICE_DAILY_STT_SECONDS ?? 600)) || 0,
+    VOICE_DAILY_TTS_CHARS: Math.floor(Number(process.env.VOICE_DAILY_TTS_CHARS ?? 20000)) || 0,
     /** Failed logins per email before it is locked for LOGIN_LOCK_SECONDS */
     LOGIN_MAX_ATTEMPTS: positiveNumber(process.env.LOGIN_MAX_ATTEMPTS, 10),
     LOGIN_LOCK_SECONDS: positiveNumber(process.env.LOGIN_LOCK_SECONDS, 900),

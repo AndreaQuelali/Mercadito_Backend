@@ -46,7 +46,7 @@ async function init() {
         app.use(cors({
             origin: ENV.CORS_ORIGIN === "*" ? "*" : ENV.CORS_ORIGIN.split(",").map(o => o.trim()),
             methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-            allowedHeaders: ["Content-Type", "Authorization"],
+            allowedHeaders: ["Content-Type", "Authorization", "X-Audio-Duration"],
             credentials: ENV.CORS_ORIGIN !== "*",
         }));
 
