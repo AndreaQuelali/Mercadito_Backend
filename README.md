@@ -267,7 +267,29 @@ Todas las variables disponibles están en `.env.example`. A continuación se des
 **Costo y privacidad**
 
 - Cada mensaje es al menos una llamada a OpenAI (más una por herramienta usada). `gpt-6-luna` cuesta $0.10 / $0.50 por millón de tokens (entrada / salida). El límite por usuario y por turno contiene el abuso, pero no hay un tope global de gasto.
-- Los mensajes, el carrito y los pedidos del usuario se envían a OpenAI.
+- Los mensajes, el carrito y los pedidos del usuario se envían a OpenAI; con la voz, también la grabación y el texto de las respuestas.
+
+**Voz (SPEC 24)**
+
+La voz es otra forma de entrar y salir del mismo asistente: el audio se transcribe a texto, el cliente lo envía por `POST /assistant/messages` y la respuesta puede leerse en voz alta. **Ninguna ruta de voz confirma acciones**: solo `POST /assistant/actions/:id/confirm`.
+
+| Variable | Default | Descripción |
+|---|---|---|
+| `VOICE_ENABLED` | `true` | Interruptor general de la voz. Con `false` (o sin `OPENAI_API_KEY`, o con el asistente desactivado) `GET /assistant/status` devuelve `voice: { stt: false, tts: false }` y las rutas de voz responden `503` |
+| `OPENAI_STT_MODEL` | `gpt-4o-mini-transcribe` | Modelo de transcripción (se pide en español) |
+| `OPENAI_TTS_MODEL` | `gpt-4o-mini-tts` | Modelo de síntesis (MP3) |
+| `OPENAI_TTS_VOICE` | `coral` | Voz con la que se lee |
+| `VOICE_MAX_AUDIO_BYTES` | `1048576` | Tamaño máximo del audio (1 MB); más grande: `413` |
+| `VOICE_MAX_AUDIO_SECONDS` | `30` | Duración máxima; más larga: `400` (1 s de tolerancia) |
+| `VOICE_RATE_LIMIT_PER_MIN` | `10` | Dictados y, aparte, síntesis por usuario y minuto (`429` con `Retry-After`). No gastan el cupo de mensajes |
+| `VOICE_DAILY_STT_SECONDS` | `600` | Tope diario (UTC) por usuario de audio transcrito. `0` = sin tope |
+| `VOICE_DAILY_TTS_CHARS` | `20000` | Tope diario (UTC) por usuario de caracteres sintetizados. `0` = sin tope |
+
+- `POST /assistant/voice/transcribe`: el cuerpo es el audio (`audio/webm`, `audio/ogg`, `audio/mp4` o `audio/wav`), leído con `express.raw` en memoria; se valida tipo, tamaño y duración (la que manda el navegador en `X-Audio-Duration`, la real en un WAV; si no se conoce se cobra como el máximo). Responde `{ data: { text } }`, con `text` vacío si no se entendió nada.
+- `POST /assistant/voice/speak`: `{ text, pendingActions? }` (máx. 1500 caracteres). Quita Markdown, enlaces y emojis, recorta en el último fin de oración y, con `pendingActions: true`, termina siempre con la frase fija "Revisa y confirma en pantalla" (la pone el servidor, no el modelo). Responde `audio/mpeg`.
+- **Privacidad:** el audio vive en memoria durante la petición; no se guarda en disco, Redis ni base de datos, y los registros no contienen audio ni transcripciones (un fallo del proveedor solo registra su código).
+- **Pruebas:** con `LLM_PROVIDER=fake` (solo `NODE_ENV=test`) la voz usa un proveedor falso: un audio cuyo contenido empieza por `fake:` se transcribe al resto del texto, cualquier otro a "busca tomate", y la síntesis devuelve silencio.
+- **Costo:** transcribir y sintetizar cuestan más que un mensaje de texto; lo acotan los límites por minuto, los topes diarios, el recorte a 1500 caracteres y el corte a 30 s. El tope global de gasto del proveedor sigue siendo del SPEC 23.
 
 **Evaluación:** `npm run eval:assistant` corre los casos de `src/eval/assistant/cases.json` contra el modelo real con un catálogo y un carrito en memoria (no toca la base de datos), imprime una tabla, un resumen en JSON con el costo en tokens y guarda el detalle en `src/eval/assistant/results.json`. Pasa con ≥ 90 % de los casos y el 100 % de los de seguridad.
 

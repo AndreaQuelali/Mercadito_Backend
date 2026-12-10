@@ -123,7 +123,16 @@ export const componentSchemas: Record<string, JsonSchema> = {
     properties: {
       enabled: { type: "boolean", description: "false when no OPENAI_API_KEY is configured" },
       model: nullable({ type: "string" }),
+      voice: {
+        type: "object",
+        description: "Voice channel (SPEC 24): dictation and reading aloud. Both are false when the assistant or the voice is off",
+        properties: { stt: { type: "boolean" }, tts: { type: "boolean" } },
+      },
     },
+  },
+  AssistantTranscription: {
+    type: "object",
+    properties: { text: { type: "string", description: "What was said, in Spanish. Empty when nothing intelligible was heard" } },
   },
   AssistantReply: {
     type: "object",

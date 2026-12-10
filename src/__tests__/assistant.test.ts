@@ -455,15 +455,15 @@ describe("HTTP endpoints", () => {
 
   it("GET /status is public and reports enabled and the model", async () => {
     const anon = await request(app).get("/assistant/status").expect(200);
-    expect(anon.body.data).toEqual({ enabled: true, model: ENV.OPENAI_MODEL });
+    expect(anon.body.data).toEqual({ enabled: true, model: ENV.OPENAI_MODEL, voice: { stt: true, tts: true } });
     const res = await request(app).get("/assistant/status").set("Authorization", `Bearer ${token("u1")}`).expect(200);
-    expect(res.body.data).toEqual({ enabled: true, model: ENV.OPENAI_MODEL });
+    expect(res.body.data).toEqual({ enabled: true, model: ENV.OPENAI_MODEL, voice: { stt: true, tts: true } });
   });
 
   it("without OPENAI_API_KEY the assistant is disabled and messages answer 503", async () => {
     (ENV as any).OPENAI_API_KEY = "";
     const status = await request(app).get("/assistant/status").expect(200);
-    expect(status.body.data).toEqual({ enabled: false, model: null });
+    expect(status.body.data).toEqual({ enabled: false, model: null, voice: { stt: false, tts: false } });
     await request(app).post("/assistant/messages").set("Authorization", `Bearer ${token("u1")}`).send({ message: "hola" }).expect(503);
   });
 

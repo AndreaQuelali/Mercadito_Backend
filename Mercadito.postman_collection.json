@@ -1785,10 +1785,62 @@
                 "status"
               ]
             },
-            "description": "Public, so the UI can decide whether to show the assistant before login. `enabled` is false when no `OPENAI_API_KEY` is configured; in that case `POST /assistant/messages` answers 503.",
+            "description": "Public, so the UI can decide whether to show the assistant before login. `enabled` is false when no `OPENAI_API_KEY` is configured; `voice.stt` / `voice.tts` say whether dictation and reading aloud are available (false when the assistant or `VOICE_ENABLED` is off); in that case `POST /assistant/messages` answers 503.",
             "auth": {
               "type": "noauth"
             }
+          }
+        },
+        {
+          "name": "Transcribe a voice recording to text",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{API_URL}}/assistant/voice/transcribe",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "assistant",
+                "voice",
+                "transcribe"
+              ]
+            },
+            "description": "The body is the audio itself (`audio/webm`, `audio/ogg`, `audio/mp4` or `audio/wav`), up to `VOICE_MAX_AUDIO_BYTES` (1 MB) and `VOICE_MAX_AUDIO_SECONDS` (30 s; send the length you measured in the `X-Audio-Duration` header, in seconds; a WAV is measured from its header). The audio lives in memory during the request only and is never stored. The client then sends the returned text through `POST /assistant/messages`; a transcription never confirms an action. `text` is an empty string when nothing intelligible was heard. 400: empty audio, type not allowed or too long. 413: bigger than the size limit. 429: per-minute limit or daily cap, with `Retry-After`. 503: voice off or the provider failed. Dictations have their own per-minute quota, separate from the messages one."
+          }
+        },
+        {
+          "name": "Read a reply aloud",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Encontré **tomates** frescos a Bs 12.50 el kilo.\",\n  \"pendingActions\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{API_URL}}/assistant/voice/speak",
+              "host": [
+                "{{API_URL}}"
+              ],
+              "path": [
+                "assistant",
+                "voice",
+                "speak"
+              ]
+            },
+            "description": "Sends the text of a reply (up to 1500 characters) and answers the audio (`audio/mpeg`). The server removes Markdown, links and emojis and cuts at the last end of sentence if it is long. With `pendingActions: true` the audio ends with the fixed phrase \"Revisa y confirma en pantalla\". 400: empty or too long text. 429: per-minute limit or daily cap, with `Retry-After`. 503: voice off or the provider failed."
           }
         },
         {

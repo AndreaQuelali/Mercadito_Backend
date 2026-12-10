@@ -215,8 +215,8 @@ describe("request schemas come from the Zod validators", () => {
   it("gives every request body an example", () => {
     for (const [p, ops] of Object.entries(spec.paths)) {
       for (const [m, op] of Object.entries(ops) as [string, any][]) {
-        // File uploads are multipart: their schema is the example
-        if (!op.requestBody || op.requestBody.content["multipart/form-data"]) continue;
+        // File uploads are multipart and the audio of the voice is a raw binary body: their schema is the example
+        if (!op.requestBody || op.requestBody.content["multipart/form-data"] || !op.requestBody.content["application/json"]) continue;
         expect(op.requestBody.content["application/json"].example, `${m} ${p}`).toBeDefined();
       }
     }

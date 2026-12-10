@@ -86,7 +86,12 @@ function buildOperation(ep: Endpoint) {
   const status = ep.response?.status ?? 200;
   const parameters = parametersOf(ep);
 
-  const success = ep.response?.text
+  const success = ep.response?.binary
+    ? {
+        description: ep.response.description ?? "Success",
+        content: { [ep.response.binary.contentType]: { schema: { type: "string", format: "binary", description: ep.response.binary.description } } },
+      }
+    : ep.response?.text
     ? {
         description: ep.response.description ?? "Success",
         content: { "text/plain": { schema: { type: "string", examples: [ep.response.text] } } },
@@ -99,7 +104,7 @@ function buildOperation(ep: Endpoint) {
       };
 
   const errorStatuses = new Set([
-    ...implicitErrors(ep.access, !!ep.body || !!ep.query || !!ep.multipart),
+    ...implicitErrors(ep.access, !!ep.body || !!ep.query || !!ep.multipart || !!ep.binaryBody),
     ...(ep.errors ?? []),
   ]);
   const responses: Record<string, unknown> = { [String(status)]: success };
@@ -122,6 +127,15 @@ function buildOperation(ep: Endpoint) {
                 ...(ep.bodyExample !== undefined ? { example: ep.bodyExample } : {}),
               },
             },
+          },
+        }
+      : {}),
+    ...(ep.binaryBody
+      ? {
+          requestBody: {
+            required: true,
+            description: ep.binaryBody.description,
+            content: Object.fromEntries(ep.binaryBody.contentTypes.map((t) => [t, { schema: { type: "string", format: "binary" } }])),
           },
         }
       : {}),

@@ -10,7 +10,7 @@ import { ListNotificationsQuerySchema } from "../modules/notifications/schemas/l
 import { CheckoutSchema } from "../modules/carts/schemas/checkout.schema";
 import { PaymentProofSchema, UpdatePaymentSchema } from "../modules/orders/schemas/payment.schema";
 import { CancelOrderSchema, UpdateOrderStatusSchema } from "../modules/orders/schemas/updateOrderStatus.schema";
-import { SendMessageSchema } from "../modules/assistant/assistant.schemas";
+import { SendMessageSchema, SpeakSchema } from "../modules/assistant/assistant.schemas";
 import { SearchQuerySchema } from "../modules/search/schemas/searchQuery.schema";
 import { CreateProductSchema } from "../modules/products/schemas/createProduct.schema";
 import { UpdateProductSchema } from "../modules/products/schemas/updateProduct.schema";
@@ -69,6 +69,8 @@ export interface Endpoint {
   bodyExample?: unknown;
   /** A file upload instead of a JSON body: multipart/form-data with this schema */
   multipart?: JsonSchema;
+  /** A raw binary body (audio) instead of JSON: these content types, the body is the file itself */
+  binaryBody?: { contentTypes: string[]; description: string };
   response?: {
     status?: number;
     description?: string;
@@ -78,6 +80,8 @@ export interface Endpoint {
     extra?: Record<string, JsonSchema>;
     /** Plain text body instead of the JSON envelope */
     text?: string;
+    /** Binary body (e.g. audio/mpeg) instead of the JSON envelope */
+    binary?: { contentType: string; description: string };
   };
   /** Error statuses this operation can return besides the ones implied by access/body/500 */
   errors?: number[];
@@ -548,8 +552,32 @@ export const endpoints: Endpoint[] = [
   // Assistant
   {
     method: "get", path: "/assistant/status", tag: "Assistant", summary: "Is the shopping assistant enabled?", access: "public",
-    description: "Public, so the UI can decide whether to show the assistant before login. `enabled` is false when no `OPENAI_API_KEY` is configured; in that case `POST /assistant/messages` answers 503.",
+    description: "Public, so the UI can decide whether to show the assistant before login. `enabled` is false when no `OPENAI_API_KEY` is configured; `voice.stt` / `voice.tts` say whether dictation and reading aloud are available (false when the assistant or `VOICE_ENABLED` is off); in that case `POST /assistant/messages` answers 503.",
     response: { description: "Assistant status", data: ref("AssistantStatus") },
+  },
+  {
+    method: "post", path: "/assistant/voice/transcribe", tag: "Assistant", summary: "Transcribe a voice recording to text", access: "user",
+    description:
+      "The body is the audio itself (`audio/webm`, `audio/ogg`, `audio/mp4` or `audio/wav`), up to `VOICE_MAX_AUDIO_BYTES` (1 MB) and " +
+      "`VOICE_MAX_AUDIO_SECONDS` (30 s; send the length you measured in the `X-Audio-Duration` header, in seconds; a WAV is measured from its header). " +
+      "The audio lives in memory during the request only and is never stored. The client then sends the returned text through " +
+      "`POST /assistant/messages`; a transcription never confirms an action. `text` is an empty string when nothing intelligible was heard. " +
+      "400: empty audio, type not allowed or too long. 413: bigger than the size limit. 429: per-minute limit or daily cap, with `Retry-After`. " +
+      "503: voice off or the provider failed. Dictations have their own per-minute quota, separate from the messages one.",
+    binaryBody: { contentTypes: ["audio/webm", "audio/ogg", "audio/mp4", "audio/wav"], description: "The recording" },
+    response: { description: "The transcription", data: ref("AssistantTranscription") },
+    errors: [400, 413, 429, 503],
+  },
+  {
+    method: "post", path: "/assistant/voice/speak", tag: "Assistant", summary: "Read a reply aloud", access: "user",
+    description:
+      "Sends the text of a reply (up to 1500 characters) and answers the audio (`audio/mpeg`). The server removes Markdown, links and emojis " +
+      "and cuts at the last end of sentence if it is long. With `pendingActions: true` the audio ends with the fixed phrase " +
+      "\"Revisa y confirma en pantalla\". 400: empty or too long text. 429: per-minute limit or daily cap, with `Retry-After`. 503: voice off or the provider failed.",
+    body: SpeakSchema,
+    bodyExample: { text: "Encontré **tomates** frescos a Bs 12.50 el kilo.", pendingActions: false },
+    response: { description: "The audio", binary: { contentType: "audio/mpeg", description: "MP3 audio" } },
+    errors: [400, 429, 503],
   },
   {
     method: "get", path: "/assistant/conversations/:id", tag: "Assistant", summary: "Resume a conversation", access: "user",
