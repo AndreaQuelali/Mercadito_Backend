@@ -17,7 +17,18 @@ const connection = new IORedis({
   maxRetriesPerRequest: null,
 });
 
-export const mailQueue = new Queue<MailJobPayload>("mailQueue", { connection });
+/**
+ * A failing provider must never reach the person (SPEC 16): the job is retried with growing
+ * waits (10 s, 20 s, 40 s, 80 s) and only then kept as failed for inspection.
+ */
+export const MAIL_JOB_DEFAULTS: JobsOptions = {
+  attempts: 5,
+  backoff: { type: "exponential", delay: 10_000 },
+  removeOnComplete: true,
+  removeOnFail: { age: 7 * 24 * 60 * 60 },
+};
+
+export const mailQueue = new Queue<MailJobPayload>("mailQueue", { connection, defaultJobOptions: MAIL_JOB_DEFAULTS });
 
 export function enqueueMail(payload: MailJobPayload, opts?: JobsOptions) {
   return mailQueue.add("send", payload, opts);

@@ -1,0 +1,61 @@
+name: Deploy
+
+# Manual on purpose: pick the environment, and for a rollback give the previous tags.
+on:
+  workflow_dispatch:
+    inputs:
+      backend_tag:
+        description: Backend image tag to deploy (default: this commit). For a rollback, the previous tag
+        required: false
+      frontend_tag:
+        description: Frontend image tag to deploy (default latest). For a rollback, the previous tag
+        required: false
+        default: latest
+      build:
+        description: Build and push the backend image from this commit first
+        type: boolean
+        default: true
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/mercadito-backend
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Resolve the tag
+        id: tag
+        run: echo "value=${{ inputs.backend_tag || github.sha }}" >> "$GITHUB_OUTPUT"
+      - name: Build and push
+        if: ${{ inputs.build }}
+        run: |
+          docker build --target runtime -t "$IMAGE:${{ steps.tag.outputs.value }}" .
+          docker build --target migrate -t "$IMAGE-migrate:${{ steps.tag.outputs.value }}" .
+          docker push "$IMAGE:${{ steps.tag.outputs.value }}"
+          docker push "$IMAGE-migrate:${{ steps.tag.outputs.value }}"
+      - name: Copy the deploy files to the server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          source: "docker-compose.prod.yaml,deploy/*"
+          target: ${{ secrets.DEPLOY_PATH }}
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          script: |
+            cd ${{ secrets.DEPLOY_PATH }}
+            ./deploy/deploy.sh "${{ steps.tag.outputs.value }}" "${{ inputs.frontend_tag }}"

@@ -10,6 +10,17 @@ import { initSocket } from "./config/socket";
 import { initMailWorker } from "./tools/mail.tool";
 import { initEmbeddingsWorker } from "./tools/embeddingQueue.tool";
 import { startUploadCleanup } from "./modules/uploads/uploads.service";
+import { installJsonConsole } from "./tools/logger";
+
+// One JSON object per log line in production
+if (ENV.NODE_ENV === "production") installJsonConsole();
+
+// A crash that nobody caught must leave a trace in the logs before the process restarts
+process.on("unhandledRejection", (reason) => console.error("[process] unhandled rejection", reason));
+process.on("uncaughtException", (error) => {
+  console.error("[process] uncaught exception", error);
+  process.exit(1);
+});
 
 async function init() {
     try {

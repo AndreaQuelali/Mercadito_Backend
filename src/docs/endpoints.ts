@@ -105,7 +105,11 @@ export const endpoints: Endpoint[] = [
   // Health
   {
     method: "get", path: "/health", tag: "Health", summary: "Health check", access: "public",
-    response: { text: "OK", description: "The server is up" },
+    response: {
+      text: '{"status":"ok","checks":{"database":"ok","redis":"ok"}}',
+      description: "The server, the database and Redis answer. When one is down the status is 503 and \"status\" is \"degraded\"",
+    },
+    errors: [503],
   },
 
   // Auth

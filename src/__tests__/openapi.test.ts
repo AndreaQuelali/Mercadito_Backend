@@ -260,6 +260,25 @@ describe("ENABLE_DOCS", () => {
 
   const load = async () => (await import("../config/env.config")).ENV.ENABLE_DOCS;
 
+  /** Production refuses to start with example settings (SPEC 16), so these tests need a safe one */
+  const stubSafeProduction = () => {
+    for (const [key, value] of Object.entries({
+      JWT_SECRET: "a-long-random-secret-with-more-than-32-chars",
+      PWD_SECRET: "another-long-random-secret-with-32-chars-plus",
+      DATABASE_URL: "postgresql://u:p@db:5432/m",
+      REDIS_HOST: "redis",
+      CORS_ORIGIN: "https://mercadito.example",
+      APP_URL: "https://mercadito.example",
+      SMTP_HOST: "smtp.example.com",
+      SMTP_FROM: "no-reply@mercadito.example",
+      STORAGE_DRIVER: "s3",
+      S3_BUCKET: "b",
+      S3_ACCESS_KEY: "k",
+      S3_SECRET_KEY: "s",
+      PUBLIC_UPLOADS_URL: "https://cdn.mercadito.example",
+    })) vi.stubEnv(key, value);
+  };
+
   it("is on by default outside production", async () => {
     vi.stubEnv("NODE_ENV", "development");
     vi.stubEnv("ENABLE_DOCS", "");
@@ -270,7 +289,7 @@ describe("ENABLE_DOCS", () => {
 
   it("is off by default in production", async () => {
     vi.stubEnv("NODE_ENV", "production");
-    vi.stubEnv("JWT_SECRET", "x");
+    stubSafeProduction();
     vi.stubEnv("ENABLE_DOCS", "");
     vi.resetModules();
 
@@ -279,7 +298,7 @@ describe("ENABLE_DOCS", () => {
 
   it("can be forced on in production", async () => {
     vi.stubEnv("NODE_ENV", "production");
-    vi.stubEnv("JWT_SECRET", "x");
+    stubSafeProduction();
     vi.stubEnv("ENABLE_DOCS", "true");
     vi.resetModules();
 

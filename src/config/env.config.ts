@@ -1,9 +1,10 @@
 import dotenv from "dotenv";
+import { assertProductionEnv } from "./productionEnv";
 dotenv.config();
 
-// Fail fast on missing critical secrets so misconfiguration is caught at startup
-if (process.env.NODE_ENV === "production" && !process.env.JWT_SECRET) {
-  throw new Error("JWT_SECRET environment variable is required in production");
+// Fail fast on a missing or example configuration so it is caught at startup (SPEC 16)
+if (process.env.NODE_ENV === "production") {
+  assertProductionEnv(process.env);
 }
 
 // The fake embeddings provider is deterministic and only meant for tests
