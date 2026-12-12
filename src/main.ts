@@ -2,6 +2,8 @@ import express from "express";
 import cors from "cors";
 import bodyParser from "body-parser";
 import router from "./config/server.routes";
+import { securityHeaders } from "./config/security";
+import { globalRateLimit, authRateLimit } from "./middleware/rateLimit.middleware";
 import { prisma } from "./config/prisma";
 import { ENV } from "./config/env.config";
 import http from "http";
@@ -35,6 +37,10 @@ async function init() {
             const hops = Number(ENV.TRUST_PROXY);
             app.set("trust proxy", Number.isInteger(hops) ? hops : ENV.TRUST_PROXY === "true");
         }
+
+        app.use(securityHeaders());
+        app.use(globalRateLimit);
+        app.use("/auth", authRateLimit);
 
         // CORS — allow configured origin(s) for browser clients
         app.use(cors({

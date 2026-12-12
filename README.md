@@ -233,6 +233,13 @@ Todas las variables disponibles están en `.env.example`. A continuación se des
 | `SEARCH_RATE_LIMIT_PER_MIN` | `30` | Búsquedas por usuario y minuto (`429` con `Retry-After` al superarlo) |
 | `SEARCH_RATE_LIMIT_PER_MIN_IP` | `10` | Búsquedas por IP y minuto para visitantes sin sesión |
 | `TRUST_PROXY` | *(vacío)* | Saltos de proxy de confianza (`1` detrás de Nginx) para que el límite por IP use la IP del visitante |
+| `GLOBAL_RATE_LIMIT_PER_MIN` | `300` | Requests per IP and minute on every route except `/health` (429 with `Retry-After`) |
+| `AUTH_RATE_LIMIT_PER_MIN` | `30` | Requests per IP and minute on `/auth/*` (login, register, reset, refresh) |
+| `LOGIN_MAX_ATTEMPTS` | `10` | Failed logins per email before it is locked (429) |
+| `LOGIN_LOCK_SECONDS` | `900` | How long a locked email waits; the counter also expires after this time |
+| `ASSISTANT_ENABLED` | `true` | `false`, `0` or `off` switches the assistant off without removing the key (restart the process) |
+| `ASSISTANT_DAILY_TOKENS_PER_USER` | `50000` | Tokens one user may spend per UTC day; `0` = no limit |
+| `ASSISTANT_DAILY_TOKENS_TOTAL` | `1000000` | Tokens all users together may spend per UTC day; `0` = no limit |
 
 - Postgres usa la imagen `pgvector/pgvector:pg17`; la migración `add_product_embeddings` crea la extensión `vector`. Haz un respaldo de `./database` antes del primer arranque con la imagen nueva.
 - Crear o editar un producto encola su indexado en la cola BullMQ `embeddings` (un trabajo por producto, 5 intentos con backoff exponencial); guardar nunca espera a Voyage. Un producto nuevo aparece al instante por texto y por vectores unos segundos después.

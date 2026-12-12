@@ -240,7 +240,7 @@ export function createFakeLlmClient(): LlmClient {
 // ---------- Factory ----------
 
 export function llmEnabled(): boolean {
-  return ENV.LLM_PROVIDER === "fake" || Boolean(ENV.OPENAI_API_KEY);
+  return ENV.ASSISTANT_ENABLED && (ENV.LLM_PROVIDER === "fake" || Boolean(ENV.OPENAI_API_KEY));
 }
 
 export function llmModelName(): string | null {

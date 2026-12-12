@@ -4,6 +4,7 @@ import { IForgotPasswordDto } from "./dtos/forgotPassword.dto";
 import { IResetPasswordDto } from "./dtos/resetPassword.dto";
 import { IAuthResponse } from "./interfaces/auth.interfaces";
 import { securePass, validatePassHash } from "../../tools/crypto.tool";
+import { loginLockedFor, registerLoginFailure, clearLoginFailures } from "./loginLockout";
 import { generateAccessToken } from "../../tools/jwt.tool";
 import prisma from "../../config/prisma";
 import { enqueueMail } from "../../tools/mailQueue.tool";
@@ -59,18 +60,26 @@ export const loginService = async (
   payload: ILoginDto
 ): Promise<IAuthResponse> => {
   try {
+    const wait = await loginLockedFor(payload.email);
+    if (wait > 0) {
+      return { ok: false, status: 429, retryAfter: wait, message: "Too many failed attempts, try again later" };
+    }
+
     const user = await prisma.user.findUnique({
       where: { email: payload.email },
       include: { seller: { select: { id: true } } },
     });
     if (!user) {
+      await registerLoginFailure(payload.email);
       return { ok: false, message: "Invalid credentials" };
     }
 
     const isValid = await validatePassHash(payload.password, user.password);
     if (!isValid) {
+      await registerLoginFailure(payload.email);
       return { ok: false, message: "Invalid credentials" };
     }
+    await clearLoginFailures(payload.email);
     if (user.status === "suspended") {
       return { ok: false, status: 403, message: "Account suspended" };
     }

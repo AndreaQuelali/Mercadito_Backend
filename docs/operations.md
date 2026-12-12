@@ -47,6 +47,13 @@ PUBLIC_UPLOADS_URL=https://cdn.mercadito.example
 BACKUP_DIR=/var/backups/mercadito
 BACKUP_REMOTE=                             # rclone path OUTSIDE this server
 BACKUP_RETENTION_DAYS=14
+ASSISTANT_ENABLED=true                     # false = assistant off (restart the backend)
+ASSISTANT_DAILY_TOKENS_PER_USER=50000      # 0 = no limit
+ASSISTANT_DAILY_TOKENS_TOTAL=1000000
+LOGIN_MAX_ATTEMPTS=10
+LOGIN_LOCK_SECONDS=900
+GLOBAL_RATE_LIMIT_PER_MIN=300
+AUTH_RATE_LIMIT_PER_MIN=30
 ```
 
 The backend refuses to start (and lists every problem) if a secret is missing, shorter than 32
