@@ -44,4 +44,4 @@ desktop.ini
 # node_modules/.prisma and node_modules/.cache are covered by node_modules/ above
 
 # ── Uploaded files (local store) ──────────────────────────────────────────────
-uploads/
+/uploads/
