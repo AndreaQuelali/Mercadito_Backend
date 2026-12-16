@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+// Set with the hoisted mocks: imports run first and the config reads SMTP_HOST when it loads
+// (a local .env that already has it hid this on the first run)
+vi.hoisted(() => {
+  process.env.SMTP_HOST = "smtp.example.com";
+});
+
 const bull = vi.hoisted(() => ({
   queueArgs: [] as unknown[][],
   processors: [] as ((job: unknown) => Promise<void>)[],
@@ -17,8 +23,6 @@ vi.mock("bullmq", () => ({
 vi.mock("ioredis", () => ({ default: vi.fn(function () { return {}; }) }));
 const smtp = vi.hoisted(() => ({ sendMail: vi.fn() }));
 vi.mock("nodemailer", () => ({ createTransport: vi.fn(() => smtp), default: { createTransport: vi.fn(() => smtp) } }));
-
-process.env.SMTP_HOST = "smtp.example.com";
 
 import { MAIL_JOB_DEFAULTS, initMailWorker } from "../tools/mailQueue.tool";
 
